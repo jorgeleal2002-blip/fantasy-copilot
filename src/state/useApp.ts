@@ -1302,6 +1302,11 @@ export function useApp() {
     if (!leagues.length) await connectUser();
   }, [connectUser, leagues.length]);
 
+  /** Back to the league already open, from the league list. */
+  const closeLeagues = useCallback(() => {
+    if (data && leagueId) { setAuthError(''); setStage('app'); }
+  }, [data, leagueId]);
+
   /** Sign in as somebody already known to this device. */
   const switchAccount = useCallback((acc: { username: string; leagueId: string }) => {
     writeJson(STORAGE_SESSION, acc);
@@ -1825,7 +1830,7 @@ export function useApp() {
       });
     },
     setUsername: (v: string) => { setUsername(v); setAuthError(''); },
-    connectUser, pickLeague, switchLeague, logout, refreshAll, refreshScores, refreshPicks, retry,
+    connectUser, pickLeague, switchLeague, closeLeagues, logout, refreshAll, refreshScores, refreshPicks, retry,
     // League always opens on your own lineup, wherever you left it.
     setTab: (t: Tab) => { setTab(t); setDetailStack([]); if (t === 'league') setLeagueView('myteam'); },
     leagueView, setLeagueView,

@@ -260,6 +260,16 @@ function SleeperForm({ app }: { app: App }) {
 }
 
 export function LeaguesScreen({ app }: { app: App }) {
+  /* The list came up empty with nothing said when the fetch behind it was
+     still running or had failed: its error went to the sign-in screen, which
+     is not on screen here. Fetched again on arrival, and every state said. */
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || app.leagues.length || app.authBusy) return;
+    asked.current = true;
+    void app.connectUser();
+  }, [app]);
+  const empty = !app.leagues.length;
   return (
     <div
       style={{
@@ -274,6 +284,24 @@ export function LeaguesScreen({ app }: { app: App }) {
       <h2 style={{ fontSize: 21, fontWeight: 500, letterSpacing: '-0.02em', margin: '8px 0 18px' }}>
         Choose your league
       </h2>
+      {empty ? (
+        <div className="lg-state">
+          {app.authBusy || (!app.authError && !asked.current) ? (
+            <>
+              <Mark size={44} alive />
+              <div className="lg-state-t">Looking up your leagues on Sleeper…</div>
+            </>
+          ) : (
+            <>
+              <div className="lg-state-t">{app.authError || 'No leagues came back from Sleeper.'}</div>
+              <div className="lg-state-acts">
+                <button type="button" className="btn btn-primary" onClick={() => void app.connectUser()}>Try again</button>
+                <button type="button" className="btn btn-secondary" onClick={app.logout}>Use another username</button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : null}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
         {app.leagues.map(l => {
           const logo = leagueAvatar(l.avatar);
@@ -302,6 +330,11 @@ export function LeaguesScreen({ app }: { app: App }) {
           );
         })}
       </div>
+      {app.data ? (
+        <button type="button" className="btn btn-ghost lg-back" onClick={app.closeLeagues}>
+          ‹ Back to {app.data.league.name}
+        </button>
+      ) : null}
     </div>
   );
 }
