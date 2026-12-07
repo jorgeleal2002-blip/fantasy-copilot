@@ -495,10 +495,16 @@ export function buildModel(input: ModelInput): Model {
      what "Rank by position" shows. On the price alone, the best QB in the
      league was whoever owned the most expensive one, not whoever's QB was
      putting up the points. */
+  /* A player who cannot play is not this team's strength at his position,
+     however much he is worth: a QB out for the season left his owner ranked
+     first at QB on the strength of a player nobody can start. Questionable
+     and doubtful still count — they may well play. */
+  const sidelined = (pl: SleeperPlayer) =>
+    /^(ir|out|pup|sus|nfi|dnr|cov)/i.test(String(pl.injury_status || '').trim());
   const formOf = (ids: string[]): Record<Pos, number> => {
     const out = {} as Record<Pos, number>;
     POS.forEach(p => {
-      const qs = ids.filter(id => players[id] && players[id].position === p)
+      const qs = ids.filter(id => players[id] && players[id].position === p && !sidelined(players[id]))
         .map(id => talentQ(players[id], id)).sort((a, b) => b - a).slice(0, slots[p]);
       out[p] = qs.reduce((a, b) => a + b, 0) / slots[p];
     });
