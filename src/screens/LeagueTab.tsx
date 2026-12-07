@@ -4,6 +4,7 @@ import { num } from '../model/math';
 import type { LeagueRow, Model, PlayerFit } from '../model/types';
 import type { App, LeagueView } from '../state/useApp';
 import { Card, Screen, Segmented, type SegOption } from '../ui/primitives';
+import { PlayoffChances, useOutlook } from './PlayoffChances';
 import { cardTitle, dim, ellipsis, fitColor } from '../ui/styles';
 import { Matchups } from './Matchups';
 import { MyTeam } from './MyTeam';
@@ -25,32 +26,35 @@ const windowColor = (r: LeagueRow) =>
   r.now <= 0 ? dim(0.52) : r.window === 'contender' ? GOOD : r.window === 'rebuild' ? BAD : MID;
 
 export function LeagueTab({ app, m }: { app: App; m: Model }) {
-  type Mode = 'power' | 'now' | 'future' | 'fit' | 'fitFut';
+  type Mode = 'power' | 'now' | 'future' | 'fit' | 'fitFut' | 'playoffs';
   /* One control carried two questions — what is measured, and when — so it
    * needed four labels of fourteen characters and the fourth fell off the
    * side of the phone. Split in two, every label is a word. */
   const allowed: Mode[] = m.isDynasty
-    ? ['power', 'now', 'future', 'fit', 'fitFut']
-    : ['power', 'now', 'fit'];
+    ? ['power', 'now', 'future', 'fit', 'fitFut', 'playoffs']
+    : ['power', 'now', 'fit', 'playoffs'];
   const mode: Mode = allowed.includes(app.rankMode) ? app.rankMode : 'power';
   const isPower = mode === 'power';
+  const isPlayoffs = mode === 'playoffs';
+  const { out: outlook, playoffTeams } = useOutlook(app, m);
   const isFitMode = mode === 'fit' || mode === 'fitFut';
   const ahead = mode === 'future' || mode === 'fitFut';
 
   /* Three questions, not two. "Power" is who has actually been the best;
    * the other two are what each roster is worth, which is a different
    * question and regularly a different order. */
-  const measures: SegOption<'power' | 'strength' | 'rating'>[] = [
+  const measures: SegOption<'power' | 'strength' | 'rating' | 'playoffs'>[] = [
     { key: 'power', label: 'Power' },
     { key: 'strength', label: 'Strength' },
     { key: 'rating', label: 'Rating' },
+    { key: 'playoffs', label: 'Playoffs' },
   ];
   const horizons: SegOption<'today' | 'ahead'>[] = [
     { key: 'today', label: 'Today' },
     { key: 'ahead', label: 'In 2 years' },
   ];
-  const pick = (meas: 'power' | 'strength' | 'rating', when: boolean) => app.setRankMode(
-    meas === 'power' ? 'power'
+  const pick = (meas: 'power' | 'strength' | 'rating' | 'playoffs', when: boolean) => app.setRankMode(
+    meas === 'power' ? 'power' : meas === 'playoffs' ? 'playoffs'
       : meas === 'rating' ? (when ? 'fitFut' : 'fit')
         : (when ? 'future' : 'now'),
   );
@@ -92,13 +96,13 @@ export function LeagueTab({ app, m }: { app: App; m: Model }) {
         <>
           <Segmented
             options={measures}
-            value={isPower ? 'power' : isFitMode ? 'rating' : 'strength'}
+            value={isPower ? 'power' : isPlayoffs ? 'playoffs' : isFitMode ? 'rating' : 'strength'}
             onChange={v => pick(v, ahead)}
           />
           {/* Only a dynasty has a future to look at: a redraft roster two seasons
               out is not a thing anybody owns. And a power ranking has no horizon
               — it is the season that happened. */}
-          {m.isDynasty && !isPower ? (
+          {m.isDynasty && !isPower && !isPlayoffs ? (
             <Segmented
               options={horizons}
               value={ahead ? 'ahead' : 'today'}
@@ -107,7 +111,12 @@ export function LeagueTab({ app, m }: { app: App; m: Model }) {
             />
           ) : null}
 
-          {isPower ? <PowerRankings app={app} m={m} /> : (
+          {isPlayoffs ? (
+            outlook ? <PlayoffChances app={app} m={m} out={outlook} playoffTeams={playoffTeams} />
+              : <div style={{ fontSize: 13, color: dim(0.62), padding: '12px 4px' }}>
+                {app.schedule.length ? 'No games left to simulate.' : 'Reading the schedule…'}
+              </div>
+          ) : isPower ? <PowerRankings app={app} m={m} /> : (
           <div style={{ background: 'var(--color-surface)', borderRadius: 12, overflow: 'hidden' }}>
             {ranked.map((t, i) => (
               <div

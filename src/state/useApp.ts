@@ -215,7 +215,7 @@ export function useApp() {
   const [rosterFilter, setRosterFilter] = useState<'ALL' | 'QB' | 'RB' | 'WR' | 'TE'>('ALL');
   const [rosterSort, setRosterSort] = useState<'value' | 'age' | 'snap'>('value');
   const [boardMode, setBoardMode] = useState<'rookies' | 'fa'>('rookies');
-  const [rankMode, setRankMode] = useState<'power' | 'now' | 'future' | 'fit' | 'fitFut'>('power');
+  const [rankMode, setRankMode] = useState<'power' | 'now' | 'future' | 'fit' | 'fitFut' | 'playoffs'>('power');
   /** Which of the league page's three screens is showing. They were one
    *  column and the rankings sat six matchup cards below the fold. */
   const [leagueView, setLeagueView] = useState<LeagueView>('myteam');
