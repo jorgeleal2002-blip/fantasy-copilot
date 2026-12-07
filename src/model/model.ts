@@ -489,6 +489,21 @@ export function buildModel(input: ModelInput): Model {
     return out;
   };
   const allStrength = (d.rosters || []).map(r => ({ owner: r.owner_id, s: strengthOf(r.players || []) }));
+  /* The same, with each player as the Rating sees him: his price blended with
+     what he has actually scored this season, the scoring counting for more as
+     the season goes on (most of it in a redraft league by December). This is
+     what "Rank by position" shows. On the price alone, the best QB in the
+     league was whoever owned the most expensive one, not whoever's QB was
+     putting up the points. */
+  const formOf = (ids: string[]): Record<Pos, number> => {
+    const out = {} as Record<Pos, number>;
+    POS.forEach(p => {
+      const qs = ids.filter(id => players[id] && players[id].position === p)
+        .map(id => talentQ(players[id], id)).sort((a, b) => b - a).slice(0, slots[p]);
+      out[p] = qs.reduce((a, b) => a + b, 0) / slots[p];
+    });
+    return out;
+  };
   const myStrength = strengthOf(myIds);
   const nTeams = Math.max(allStrength.length, 1);
   const posRank = {} as Record<Pos, number>;
@@ -1092,13 +1107,12 @@ export function buildModel(input: ModelInput): Model {
     }, 0);
     const pickCapital = (picksByOwner[r.roster_id] || []).reduce((a, b) => a + b.q, 0);
     const prof = teamProfile[r.roster_id] || ({} as TeamProfile);
-    const st = allStrength.find(x => x.owner === r.owner_id);
     return {
       id: r.roster_id, ownerId: r.owner_id, name: teamName(r.owner_id),
       user: (teams.find(t => t.id === r.owner_id) || {} as TeamEntry).user || '',
       isMe: isMine(r),
       avatar: (teams.find(t => t.id === r.owner_id) || {} as TeamEntry).avatar || null,
-      posStrength: st ? st.s : {},
+      posStrength: formOf(r.players || []),
       now, future: decayed * 0.55 + pickCapital, pickCapital,
       fit: lineupFit(list, 0),
       fitFut: isDynasty ? lineupFit(list, 2) : 0,
