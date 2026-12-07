@@ -11,5 +11,8 @@ describe('seasonOutlook place', () => {
     expect(out[1].place).toBe(4);
     expect(Object.values(out).map(o => o.place).sort()).toEqual([1, 2, 3, 4]);
     expect(out[4].avgPlace).toBeLessThan(out[1].avgPlace);
+    // Exactly one top seed per simulated season, and the strongest team most often.
+    expect(Object.values(out).reduce((a, o) => a + o.firstPct, 0)).toBeCloseTo(1);
+    expect(out[4].firstPct).toBeGreaterThan(out[1].firstPct);
   });
 });

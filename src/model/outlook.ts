@@ -33,6 +33,8 @@ export interface TeamOutlook {
   ties: number;
   /** share of runs in which the team finished inside the playoff places */
   playoffPct: number;
+  /** share of runs in which the team finished first: the top seed */
+  firstPct: number;
   /** average strength of the opponents still to come, or null with none left */
   oppStrength: number | null;
   /** 1 = the easiest schedule left in the league */
@@ -105,7 +107,8 @@ function playSeason(
   const lossSum: Record<number, number> = {};
   const made: Record<number, number> = {};
   const placeSum: Record<number, number> = {};
-  for (const t of teams) { winSum[t.id] = 0; lossSum[t.id] = 0; made[t.id] = 0; placeSum[t.id] = 0; }
+  const first: Record<number, number> = {};
+  for (const t of teams) { winSum[t.id] = 0; lossSum[t.id] = 0; made[t.id] = 0; placeSum[t.id] = 0; first[t.id] = 0; }
 
   const pairs = schedule.flatMap(w => w.pairs).filter(([a, b]) => byId.has(a) && byId.has(b));
   for (let s = 0; s < sims; s++) {
@@ -122,6 +125,7 @@ function playSeason(
     }
     const table = teams.map(t => t.id).sort((x, y) => w[y] - w[x] || pf[y] - pf[x]);
     for (let i = 0; i < cut; i++) made[table[i]]++;
+    first[table[0]]++;
     table.forEach((id, i) => { placeSum[id] += i + 1; });
     for (const t of teams) { winSum[t.id] += w[t.id]; lossSum[t.id] += l[t.id]; }
   }
@@ -148,6 +152,7 @@ function playSeason(
       losses: lossSum[t.id] / sims,
       ties: 0,
       playoffPct: made[t.id] / sims,
+      firstPct: first[t.id] / sims,
       oppStrength: avgOpp(t.id),
       sosRank: i < 0 ? null : i + 1,
       avgPlace: placeSum[t.id] / sims,
