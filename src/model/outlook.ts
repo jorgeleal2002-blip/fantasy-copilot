@@ -174,3 +174,12 @@ export function teamStrength(avg: number | null, proj: number | null, games: num
   const w = games / (games + 3);
   return w * avg + (1 - w) * proj;
 }
+
+/**
+ * The weeks still to be played: those the records do not already hold. A
+ * week Sleeper has counted into the standings but not yet moved past would
+ * otherwise be played twice.
+ */
+export function weeksLeft(schedule: OutlookWeek[], startWeek: number, gamesPlayed: number): OutlookWeek[] {
+  return schedule.filter(w => w.week >= startWeek + gamesPlayed);
+}

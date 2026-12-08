@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { BAD, GOOD, MID } from '../model/constants';
-import { seasonOutlook, teamStrength, type OutlookTeam, type TeamOutlook } from '../model/outlook';
+import { seasonOutlook, teamStrength, weeksLeft, type OutlookTeam, type TeamOutlook } from '../model/outlook';
 import { leagueProjectionScale, projectedPoints, scoringAverage } from '../model/team-points';
 import type { Model } from '../model/types';
 import type { App } from '../state/useApp';
@@ -16,8 +16,19 @@ import { cardTitle } from '../ui/styles';
 export function useOutlook(app: App, m: Model) {
   const scale = leagueProjectionScale(m.leagueRows);
   const playoffTeams = Math.min(m.teamCount, Number(m.league.settings?.playoff_teams) || 6);
+  // Asked for wherever the odds are shown, not only from the Team page.
+  useEffect(() => { void app.fetchSchedule(); }, [app.fetchSchedule, app.nflWeek, m.league.league_id]);
   const out = useMemo(() => {
     if (!app.schedule.length) return null;
+    /* Only the weeks the records do not already hold. The schedule starts at
+       the NFL's current week, and Sleeper moves to the next week a day or two
+       after it counts the last one into the standings, so from Monday night to
+       Wednesday the week just played was in the records AND simulated again:
+       every team got a game more than the season has, and the odds went with
+       it. The games each team has played say where the season really is. */
+    const startWeek = Number(m.league.settings?.start_week) || 1;
+    const played = Math.max(0, ...m.leagueRows.map(r => r.record.wins + r.record.losses + r.record.ties));
+    const remaining = weeksLeft(app.schedule, startWeek, played);
     const avgs = m.leagueRows.map(r => scoringAverage(r.record)).filter((x): x is number => x != null);
     const fallback = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : 100;
     const teams: OutlookTeam[] = m.leagueRows.map(r => {
@@ -27,8 +38,8 @@ export function useOutlook(app: App, m: Model) {
         strength: teamStrength(scoringAverage(r.record), projectedPoints(r.proj, scale), games, fallback),
       };
     });
-    return seasonOutlook(teams, app.schedule, playoffTeams);
-  }, [app.schedule, m.leagueRows, scale, playoffTeams]);
+    return seasonOutlook(teams, remaining, playoffTeams);
+  }, [app.schedule, m.leagueRows, m.league.settings, scale, playoffTeams]);
   return { out, playoffTeams };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seasonOutlook } from '../model/outlook';
+import { seasonOutlook, weeksLeft } from '../model/outlook';
 
 describe('seasonOutlook place', () => {
   it('ranks the expected finish: the strong team first, every place used once', () => {
@@ -14,5 +14,15 @@ describe('seasonOutlook place', () => {
     // Exactly one top seed per simulated season, and the strongest team most often.
     expect(Object.values(out).reduce((a, o) => a + o.firstPct, 0)).toBeCloseTo(1);
     expect(out[4].firstPct).toBeGreaterThan(out[1].firstPct);
+  });
+});
+
+describe('weeksLeft', () => {
+  const sched = [13, 14].map(week => ({ week, pairs: [[1, 2]] as [number, number][] }));
+  it('drops a week already counted into the records', () => {
+    // 13 games played from week 1: weeks 1-13 are in the records.
+    expect(weeksLeft(sched, 1, 13).map(w => w.week)).toEqual([14]);
+    // Week 14 counted too (Tuesday, before Sleeper moves on): nothing left.
+    expect(weeksLeft(sched, 1, 14)).toEqual([]);
   });
 });
