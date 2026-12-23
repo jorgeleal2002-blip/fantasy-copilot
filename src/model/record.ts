@@ -22,6 +22,7 @@ export function readRecord(r: SleeperRoster | null | undefined): TeamRecord {
     label: ties ? `${wins}-${losses}-${ties}` : `${wins}-${losses}`,
     pointsFor: rejoin(s.fpts, s.fpts_decimal),
     pointsAgainst: rejoin(s.fpts_against, s.fpts_against_decimal),
+    ...(Number(s.ppts) > 0 ? { maxPoints: rejoin(s.ppts, s.ppts_decimal) } : {}),
   };
 }
 

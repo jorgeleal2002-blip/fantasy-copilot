@@ -123,6 +123,9 @@ export interface TeamRecord {
   /** Points scored, rejoined from the two halves Sleeper stores them in. */
   pointsFor: number;
   pointsAgainst: number;
+  /** Sleeper's Max PF: what the best lineup of every week would have scored.
+   *  Absent where Sleeper does not send it. */
+  maxPoints?: number;
 }
 
 export interface LeagueRow {

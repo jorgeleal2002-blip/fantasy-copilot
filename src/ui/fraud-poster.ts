@@ -11,7 +11,7 @@ const RED = '#C8102E';
 const INK = '#14172B';
 const SOFT = '#5C6278';
 
-const ordinal = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const pts = (n: number | null) => (n == null ? '—' : Math.round(n).toLocaleString('en-US'));
 
 /** A wait with an end: a picture or a font that never answers must not hold
  *  the whole page blank. */
@@ -121,7 +121,7 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     const tx = cx + r + 20, room = x + w - 20 - tx;
     text(t.name, tx, y + 88, 22, 800, '#FFFFFF', 'left', room);
     text(`Record ${t.record}`, tx, y + 115, 15, 600, '#FFFFFF', 'left', room);
-    text(`Earned ${t.earned} · roster ${ordinal(t.rosterRank)}`, tx, y + 138, 14, 500, '#FFFFFF', 'left', room);
+    text(`Earned ${t.earned} · ${pts(t.pointsFor)} points`, tx, y + 138, 14, 500, '#FFFFFF', 'left', room);
   };
   hero(36, 440, 'BIGGEST FRAUD', 0, '#A30D22', '#E0314A');
   hero(488, 376, 'MOST ROBBED', n - 1, '#0C6B3C', '#2BA468');
@@ -131,14 +131,16 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
   box(36, top, W - 72, bottom - top, 16, '#FFFFFF');
   const y0 = top + 44;
   const row = Math.min(72, (bottom - y0 - 12) / n);
-  const REC = 352, EARN = 420, barX = 462, full = 230, ROST = 764, STEADY = 826;
+  const REC = 328, EARN = 390, barX = 428, full = 170, PF = 672, PA = 728, MAX = 784, WK = 836;
   const headY = top + 25;
   text('TEAM', 128, headY, 11, 800, SOFT);
   text('RECORD', REC, headY, 11, 800, SOFT, 'center');
   text('EARNED', EARN, headY, 11, 800, SOFT, 'center');
   text('FRAUD SCORE', barX, headY, 11, 800, SOFT);
-  text('ROSTER', ROST, headY, 11, 800, SOFT, 'center');
-  text('STEADY', STEADY, headY, 11, 800, SOFT, 'center');
+  text('PF', PF, headY, 11, 800, SOFT, 'center');
+  text('PA', PA, headY, 11, 800, SOFT, 'center');
+  text('MAX PF', MAX, headY, 11, 800, SOFT, 'center');
+  text('± WK', WK, headY, 11, 800, SOFT, 'center');
 
   const face = Math.min(20, row / 2 - 7);
   const px = row >= 44 ? 17 : 14;
@@ -148,15 +150,17 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     g.fillRect(36, y, W - 72, row);
     text(String(t.rank), 60, mid, 15, 800, i === 0 ? RED : SOFT, 'center');
     portrait(faces[i], t.name, 98, mid, face, '#D5DBE8', 1);
-    text(t.name, 128, mid, px, 800, INK, 'left', REC - 128 - 36);
+    text(t.name, 128, mid, px, 800, INK, 'left', REC - 128 - 30);
     text(t.record, REC, mid, 15, 800, INK, 'center');
     text(t.earned, EARN, mid, 15, 500, SOFT, 'center');
     const bh = Math.min(22, row * 0.45);
     box(barX, mid - bh / 2, full, bh, bh / 2, '#E8ECF4');
     box(barX, mid - bh / 2, Math.max(bh, (full * t.score) / 100), bh, bh / 2, barColor(t.score));
     text(String(Math.round(t.score)), barX + full + 10, mid, 18, 800, INK);
-    text(ordinal(t.rosterRank), ROST, mid, 14, 600, INK, 'center');
-    text(ordinal(t.steadyRank), STEADY, mid, 14, 600, INK, 'center');
+    text(pts(t.pointsFor), PF, mid, 13, 600, INK, 'center');
+    text(pts(t.pointsAgainst), PA, mid, 13, 500, SOFT, 'center');
+    text(pts(t.maxPoints), MAX, mid, 13, 600, INK, 'center');
+    text(String(Math.round(t.swing)), WK, mid, 13, 600, INK, 'center');
   });
   // The average, over the bars: which side of it a team ends on is the point.
   g.strokeStyle = INK;
@@ -166,7 +170,8 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
   g.setLineDash([]);
 
   text('Dashed line = 50, a record exactly earned (and the league average). Higher is more fraud.', W / 2, 1076, 13, 600, INK, 'center');
-  text('Record against 50% earned record (your score vs. every team, every week), 30% roster strength today, 20% steady scoring.',
+  text('All Sleeper data. Record vs. 50% earned record (your score against every team, every week), '
+    + (rep.hasMax ? '30% Max PF, 20% steady scoring (± WK).' : '30% PF, 20% steady scoring (± WK).'),
     W / 2, 1097, 12, 500, SOFT, 'center');
 
   g.fillStyle = RED;

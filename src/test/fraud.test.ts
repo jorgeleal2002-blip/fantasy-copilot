@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { fraudReport } from '../model/fraud';
 import type { LeagueRow } from '../model/types';
 
-const row = (id: number, wins: number, losses: number, fit: number) => ({
-  id, name: 'T' + id, isMe: false, avatar: null, fit,
-  record: { wins, losses, ties: 0, label: wins + '-' + losses, pointsFor: 0, pointsAgainst: 0 },
+const row = (id: number, wins: number, losses: number, maxPoints: number) => ({
+  id, name: 'T' + id, isMe: false, avatar: null,
+  // The app's own numbers point the other way: they must not count.
+  fit: 100 - maxPoints, now: 100 - maxPoints,
+  record: { wins, losses, ties: 0, label: wins + '-' + losses, pointsFor: id * 100, pointsAgainst: 0, maxPoints },
 }) as unknown as LeagueRow;
 const week = (w: number, pts: number[]) => pts.map((points, i) => ({ rosterId: i + 1, week: w, points }));
 
@@ -21,7 +23,7 @@ describe('fraudReport', () => {
     expect(rep.teams[0].score).toBeCloseTo(100);
     expect(rep.teams[3].score).toBeCloseTo(0);
     expect(rep.teams[0].luck).toBeCloseTo(3);
-    expect(rep.teams[0].rosterRank).toBe(4);
+    expect(rep.hasMax).toBe(true);
     expect(rep.teams[0].earned).toBe('0-3');
   });
   it('always averages 50', () => {
@@ -34,6 +36,13 @@ describe('fraudReport', () => {
     expect(rep.weeks).toBe(3);
     expect(rep.lastWeek).toBe(3);
     expect(rep.teams[0].allPlay).toBe(0);
+  });
+  it('falls back to points scored when Sleeper sends no Max PF for a team', () => {
+    const some = rows.map((r, i) => (i ? r : { ...r, record: { ...r.record, maxPoints: undefined } }));
+    const rep = fraudReport(some, scores, 15)!;
+    expect(rep.hasMax).toBe(false);
+    expect(rep.teams.every(t => t.maxPoints === null)).toBe(true);
+    expect(rep.teams[0].score).toBeCloseTo(100);
   });
   it('says nothing after a single week', () => {
     expect(fraudReport(rows, week(1, [1, 2, 3, 4]), 15)).toBeNull();

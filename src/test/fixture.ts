@@ -162,6 +162,8 @@ export function makeRosters(byPos: Record<string, string[]>): SleeperRoster[] {
         losses: 3 - wins - ties,
         ties,
         fpts: Math.floor(fpts),
+        ppts: 540 - ((i * 7) % 10) * 13,
+        ppts_decimal: 40,
         fpts_decimal: Math.round((fpts % 1) * 100),
       },
     };

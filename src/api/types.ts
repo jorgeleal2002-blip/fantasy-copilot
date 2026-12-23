@@ -76,6 +76,9 @@ export interface SleeperRoster {
     fpts_decimal?: number;
     fpts_against?: number;
     fpts_against_decimal?: number;
+    /** Potential points: the best lineup of every week, Sleeper's "Max PF". */
+    ppts?: number;
+    ppts_decimal?: number;
   } | null;
 }
 
