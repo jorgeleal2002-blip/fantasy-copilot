@@ -22,6 +22,7 @@ describe('fraudReport', () => {
     expect(rep.teams[3].score).toBeCloseTo(0);
     expect(rep.teams[0].luck).toBeCloseTo(3);
     expect(rep.teams[0].rosterRank).toBe(4);
+    expect(rep.teams[0].earned).toBe('0-3');
   });
   it('always averages 50', () => {
     const rep = fraudReport(rows, scores, 15)!;

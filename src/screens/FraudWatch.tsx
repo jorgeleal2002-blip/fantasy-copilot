@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fraudReport } from '../model/fraud';
 import type { Model } from '../model/types';
 import type { App } from '../state/useApp';
-import { POSTER, drawFraud } from '../ui/fraud-poster';
+import { drawFraud } from '../ui/fraud-poster';
 import { jpegPdf } from '../ui/pdf';
 import { Empty } from '../ui/primitives';
 import { cardNote } from '../ui/styles';
@@ -21,28 +21,28 @@ export function FraudWatch({ app, m }: { app: App; m: Model }) {
     [m.leagueRows, app.weekScores, playoffStart],
   );
 
-  const canvas = useRef<HTMLCanvasElement>(null);
+  /** The page as a picture, for the screen: a picture can also be held down
+   *  and saved, which a canvas on an iPhone cannot. */
+  const [shot, setShot] = useState('');
+  useEffect(() => () => { if (shot) URL.revokeObjectURL(shot); }, [shot]);
   /* Made as soon as the page is drawn, not on the tap: an iPhone only opens
      its share sheet straight from a tap, and drawing first loses it. */
   const [file, setFile] = useState<File | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!rep || !canvas.current) return;
+    if (!rep) return;
     let live = true;
     setFile(null);
     setFailed(false);
-    // Drawn off screen and copied over, so a redraw does not blink and an
-    // older one still loading its pictures cannot land on top of a newer.
     const page = document.createElement('canvas');
     void drawFraud(page, rep, m.league.name)
       .then(() => new Promise<Blob | null>(ok => page.toBlob(ok, 'image/jpeg', 0.92)))
       .then(async blob => {
         if (!blob) throw new Error('jpeg');
         const jpeg = new Uint8Array(await blob.arrayBuffer());
-        if (!live || !canvas.current) return;
-        canvas.current.width = page.width;
-        canvas.current.height = page.height;
-        canvas.current.getContext('2d')?.drawImage(page, 0, 0);
+        // An older page still loading its pictures must not land on a newer.
+        if (!live) return;
+        setShot(URL.createObjectURL(blob));
         setFile(new File([jpegPdf(jpeg, page.width, page.height, 675)], 'fraud-watch-week-' + rep.lastWeek + '.pdf',
           { type: 'application/pdf' }));
       })
@@ -50,23 +50,29 @@ export function FraudWatch({ app, m }: { app: App; m: Model }) {
     return () => { live = false; };
   }, [rep, m.league.name]);
 
-  const save = async () => {
+  const download = () => {
     if (!file) return;
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-        return;
-      } catch (e) {
-        // Closing the sheet is an answer, not a failure.
-        if ((e as Error).name === 'AbortError') return;
-      }
-    }
     const url = URL.createObjectURL(file);
     const a = document.createElement('a');
     a.href = url;
     a.download = file.name;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  /* An app on an iPhone's home screen has nowhere to download to: there the
+     share sheet is the way, with "Save to Files" in it. */
+  const canShare = !!file && !!navigator.canShare?.({ files: [file] });
+  const homeScreen = !!(navigator as { standalone?: boolean }).standalone;
+  const share = async () => {
+    if (!file) return;
+    try {
+      await navigator.share({ files: [file] });
+    } catch (e) {
+      // Closing the sheet is an answer, not a failure.
+      if ((e as Error).name !== 'AbortError') download();
+    }
   };
 
   if (!rep) {
@@ -80,11 +86,20 @@ export function FraudWatch({ app, m }: { app: App; m: Model }) {
   }
   return (
     <div className="fw">
-      <button type="button" className="btn btn-primary fw-save" disabled={!file} onClick={() => void save()}>
-        {failed ? 'Could not make the PDF' : file ? 'Save or share PDF' : 'Making the PDF…'}
-      </button>
-      <canvas ref={canvas} className="fw-page" width={POSTER.w} height={POSTER.h} role="img"
-        aria-label={'Fraud ranking: ' + rep.teams.map(t => t.rank + ' ' + t.name + ' ' + Math.round(t.score)).join(', ')} />
+      <div className="fw-acts">
+        <button type="button" className="btn btn-primary" disabled={!file}
+          onClick={() => (homeScreen && canShare ? void share() : download())}>
+          {failed ? 'Could not make the PDF' : file ? 'Download PDF' : 'Making the PDF…'}
+        </button>
+        {canShare ? (
+          <button type="button" className="btn btn-secondary" onClick={() => void share()}>Share</button>
+        ) : null}
+      </div>
+      {homeScreen && canShare ? <div style={cardNote}>To keep it on your iPhone, pick “Save to Files”.</div> : null}
+      {shot ? (
+        <img className="fw-page" src={shot}
+          alt={'Fraud ranking: ' + rep.teams.map(t => t.rank + ' ' + t.name + ' ' + Math.round(t.score)).join(', ')} />
+      ) : null}
     </div>
   );
 }

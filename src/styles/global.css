@@ -4472,5 +4472,7 @@ img, svg {
 
 /* The fraud page, as it will be saved. */
 .fw { display: flex; flex-direction: column; gap: 12px; }
-.fw-save { padding: 12px; border-radius: 12px; font-size: 15px; font-weight: 600; }
-.fw-page { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 12px; }
+.fw-acts { display: flex; gap: 8px; }
+.fw-acts .btn { padding: 12px 16px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+.fw-acts .btn-primary { flex: 1; background: var(--color-accent); color: var(--color-bg); }
+.fw-page { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 12px; -webkit-touch-callout: default; }

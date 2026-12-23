@@ -26,6 +26,8 @@ export interface FraudTeam {
   score: number;
   rank: number;
   record: string;
+  /** the record the scoring earned: the all-play share over the games played */
+  earned: string;
   /** the share of all-play games won, 0..1 */
   allPlay: number;
   /** wins above what the all-play record says, over the games played */
@@ -57,8 +59,9 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
     const games = r.record.wins + r.record.losses + r.record.ties;
     const wins = r.record.wins + r.record.ties / 2;
     const allPlay = all.get(r.id)?.pct ?? 0;
+    const due = Math.round(allPlay * games);
     return {
-      r, allPlay,
+      r, allPlay, earned: due + '-' + (games - due),
       won: games ? wins / games : 0,
       luck: wins - allPlay * games,
       // Negated, so that more is better here as in the other two.
@@ -80,7 +83,7 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
     return {
       id: b.r.id, name: b.r.name, isMe: b.r.isMe, avatar: b.r.avatar,
       score: 50 + (won.pct(b) - deserved) / 2, rank: 0,
-      record: b.r.record.label, allPlay: b.allPlay, luck: b.luck,
+      record: b.r.record.label, earned: b.earned, allPlay: b.allPlay, luck: b.luck,
       rosterRank: roster.rank(b), steadyRank: steady.rank(b),
     };
   }).sort((a, b) => b.score - a.score || b.luck - a.luck);

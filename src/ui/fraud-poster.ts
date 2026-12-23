@@ -64,7 +64,7 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     }
     g.fillText(out, x, y);
   };
-  const box = (x: number, y: number, w: number, h: number, r: number, color: string) => {
+  const box = (x: number, y: number, w: number, h: number, r: number, color: string | CanvasGradient) => {
     const k = Math.min(r, w / 2, h / 2);
     g.beginPath();
     g.moveTo(x + k, y);
@@ -77,77 +77,101 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     g.fill();
   };
 
-  /** Text the average line runs behind: a patch of the card under it. */
-  const overLine = (s: string, x: number, y: number, px: number, weight: number, color: string) => {
-    g.font = `${weight} ${px}px Inter, system-ui, sans-serif`;
-    g.fillStyle = '#FFFFFF';
-    g.fillRect(x - 3, y - px * 0.6, g.measureText(s).width + 6, px * 1.2);
-    text(s, x, y, px, weight, color);
+  /** A team's picture in a ring, or its initial where there is none. */
+  const portrait = (img: HTMLImageElement | null, name: string, cx: number, cy: number, r: number, ring: string, wide: number) => {
+    g.beginPath(); g.arc(cx, cy, r + wide, 0, Math.PI * 2); g.fillStyle = ring; g.fill();
+    g.save();
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+    g.fillStyle = '#DDE2EE';
+    g.fillRect(cx - r, cy - r, r * 2, r * 2);
+    if (img) {
+      // Filled, not squashed: not every league's pictures are square.
+      const k = Math.max((r * 2) / img.width, (r * 2) / img.height);
+      g.drawImage(img, cx - (img.width * k) / 2, cy - (img.height * k) / 2, img.width * k, img.height * k);
+    }
+    g.restore();
+    if (!img) text([...name][0]?.toUpperCase() || '?', cx, cy, r * 0.9, 800, NAVY, 'center');
   };
+  const n = rep.teams.length;
 
-  g.fillStyle = '#F1F3F8';
+  g.fillStyle = '#EEF1F7';
   g.fillRect(0, 0, W, H);
-  g.fillStyle = NAVY;
-  g.fillRect(0, 0, W, 88);
-  text('Who’s the biggest fraud?', 36, 34, 30, 800, '#FFFFFF');
-  text(`${league} · record vs. what the team deserves · ${rep.weeks} weeks played`, 36, 65, 14, 500, '#C9D3E8', 'left', W - 72);
+  const sky = g.createLinearGradient(0, 0, W, 210);
+  sky.addColorStop(0, NAVY);
+  sky.addColorStop(1, '#0B3A8F');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, 210);
+  text('FRAUD WATCH', 36, 42, 38, 800, '#FFFFFF');
+  text(league, 36, 76, 17, 600, '#C9D3E8', 'left', 560);
+  text(`THROUGH WEEK ${rep.lastWeek}`, W - 36, 42, 15, 800, '#FFFFFF', 'right');
+  text('Whose record is a lie', W - 36, 72, 14, 500, '#C9D3E8', 'right');
+
+  // The two ends of the table, large: the fraud, and the one he robbed.
+  const hero = (x: number, w: number, label: string, i: number, from: string, to: string) => {
+    const t = rep.teams[i];
+    const y = 104, h = 176;
+    const fill = g.createLinearGradient(x, y, x + w, y + h);
+    fill.addColorStop(0, from);
+    fill.addColorStop(1, to);
+    box(x, y, w, h, 16, fill);
+    const r = 46, cx = x + 24 + r;
+    portrait(faces[i], t.name, cx, y + 104, r, '#FFFFFF', 4);
+    text(label, x + 24, y + 28, 13, 800, '#FFFFFF');
+    text(String(Math.round(t.score)), x + w - 24, y + 36, 46, 800, '#FFFFFF', 'right');
+    const tx = cx + r + 20, room = x + w - 20 - tx;
+    text(t.name, tx, y + 88, 22, 800, '#FFFFFF', 'left', room);
+    text(`Record ${t.record}`, tx, y + 115, 15, 600, '#FFFFFF', 'left', room);
+    text(`Earned ${t.earned} · roster ${ordinal(t.rosterRank)}`, tx, y + 138, 14, 500, '#FFFFFF', 'left', room);
+  };
+  hero(36, 440, 'BIGGEST FRAUD', 0, '#A30D22', '#E0314A');
+  hero(488, 376, 'MOST ROBBED', n - 1, '#0C6B3C', '#2BA468');
 
   // The table.
-  const top = 106, bottom = 1052;
-  box(36, top, W - 72, bottom - top, 10, '#FFFFFF');
-  const row = Math.min(84, (bottom - top - 44) / rep.teams.length);
-  const y0 = top + 12;
-  const barX = 356, full = 420;
-  const avgX = barX + full / 2;
-  const end = y0 + row * rep.teams.length;
+  const top = 296, bottom = 1058;
+  box(36, top, W - 72, bottom - top, 16, '#FFFFFF');
+  const y0 = top + 44;
+  const row = Math.min(72, (bottom - y0 - 12) / n);
+  const REC = 352, EARN = 420, barX = 462, full = 230, ROST = 764, STEADY = 826;
+  const headY = top + 25;
+  text('TEAM', 128, headY, 11, 800, SOFT);
+  text('RECORD', REC, headY, 11, 800, SOFT, 'center');
+  text('EARNED', EARN, headY, 11, 800, SOFT, 'center');
+  text('FRAUD SCORE', barX, headY, 11, 800, SOFT);
+  text('ROSTER', ROST, headY, 11, 800, SOFT, 'center');
+  text('STEADY', STEADY, headY, 11, 800, SOFT, 'center');
 
-  g.strokeStyle = '#9AA0B0';
-  g.lineWidth = 1.2;
-  g.setLineDash([6, 6]);
-  g.beginPath(); g.moveTo(avgX, y0); g.lineTo(avgX, end + 6); g.stroke();
-  g.setLineDash([]);
-  text('League average (50) · right of it, more fraud', avgX, end + 18, 12, 500, SOFT, 'center');
-
-  const face = Math.min(40, row - 12);
+  const face = Math.min(20, row / 2 - 7);
+  const px = row >= 44 ? 17 : 14;
   rep.teams.forEach((t, i) => {
     const y = y0 + row * i, mid = y + row / 2;
-    if (i) { g.fillStyle = '#E6E8EF'; g.fillRect(52, y, W - 104, 1); }
-    text(String(t.rank), 78, mid, 16, 500, SOFT, 'right');
-    const img = faces[i];
-    g.save();
-    g.beginPath(); g.arc(92 + face / 2, mid, face / 2, 0, Math.PI * 2); g.clip();
-    g.fillStyle = '#DDE2EE';
-    g.fillRect(92, mid - face / 2, face, face);
-    if (img) g.drawImage(img, 92, mid - face / 2, face, face);
-    g.restore();
-    if (!img) text([...t.name][0]?.toUpperCase() || '?', 92 + face / 2, mid, face * 0.45, 800, NAVY, 'center');
-
-    const tx = 92 + face + 12, room = barX - tx - 12;
-    const two = row >= 44;
-    text(t.name, tx, two ? mid - 9 : mid, 18, 800, INK, 'left', room);
-    if (two) {
-      text(`${t.record} · all-play ${Math.round(t.allPlay * 100)}%`, tx, mid + 11, 12, 500, SOFT, 'left', room);
-    }
-    const len = Math.max(6, (full * t.score) / 100);
-    const bh = Math.min(26, row * 0.5);
-    const by = row >= 60 ? mid - 9 : mid;
-    box(barX, by - bh / 2, len, bh, 5, barColor(t.score));
-    overLine(String(Math.round(t.score)), barX + len + 10, by, 20, 800, INK);
-    if (row >= 60) {
-      const by1 = Math.abs(t.luck).toFixed(1);
-      const luck = by1 === '0.0' ? 'no luck either way' : by1 + (t.luck > 0 ? ' lucky wins' : ' wins robbed');
-      overLine(`Roster ${ordinal(t.rosterRank)} · steadiness ${ordinal(t.steadyRank)} · ${luck}`,
-        barX, mid + 17, 12, 500, SOFT);
-    }
+    g.fillStyle = i % 2 ? '#FFFFFF' : '#F6F8FC';
+    g.fillRect(36, y, W - 72, row);
+    text(String(t.rank), 60, mid, 15, 800, i === 0 ? RED : SOFT, 'center');
+    portrait(faces[i], t.name, 98, mid, face, '#D5DBE8', 1);
+    text(t.name, 128, mid, px, 800, INK, 'left', REC - 128 - 36);
+    text(t.record, REC, mid, 15, 800, INK, 'center');
+    text(t.earned, EARN, mid, 15, 500, SOFT, 'center');
+    const bh = Math.min(22, row * 0.45);
+    box(barX, mid - bh / 2, full, bh, bh / 2, '#E8ECF4');
+    box(barX, mid - bh / 2, Math.max(bh, (full * t.score) / 100), bh, bh / 2, barColor(t.score));
+    text(String(Math.round(t.score)), barX + full + 10, mid, 18, 800, INK);
+    text(ordinal(t.rosterRank), ROST, mid, 14, 600, INK, 'center');
+    text(ordinal(t.steadyRank), STEADY, mid, 14, 600, INK, 'center');
   });
+  // The average, over the bars: which side of it a team ends on is the point.
+  g.strokeStyle = INK;
+  g.lineWidth = 1.5;
+  g.setLineDash([5, 5]);
+  g.beginPath(); g.moveTo(barX + full / 2, y0 + 2); g.lineTo(barX + full / 2, y0 + row * n - 2); g.stroke();
+  g.setLineDash([]);
 
-  // How it is worked out, so it can be argued with.
-  text('Fraud score: record percentile against 50% all-play (your score vs. every team, every week),', W / 2, 1076, 12, 500, SOFT, 'center');
-  text('30% roster strength on paper and 20% week-to-week steadiness. 50 = the record is exactly earned.', W / 2, 1094, 12, 500, SOFT, 'center');
+  text('Dashed line = 50, a record exactly earned (and the league average). Higher is more fraud.', W / 2, 1076, 13, 600, INK, 'center');
+  text('Record against 50% earned record (your score vs. every team, every week), 30% roster strength today, 20% steady scoring.',
+    W / 2, 1097, 12, 500, SOFT, 'center');
 
   g.fillStyle = RED;
   g.fillRect(0, H - 84, W, 84);
   if (logo) g.drawImage(logo, 36, H - 74, 64, 64);
   text('Powered by Doctors', logo ? 114 : 36, H - 42, 26, 800, '#FFFFFF');
-  text(`THROUGH WEEK ${rep.lastWeek}`, W - 36, H - 42, 14, 800, '#FFFFFF', 'right');
+  text(`${rep.weeks} WEEKS · ${n} TEAMS`, W - 36, H - 42, 14, 800, '#FFFFFF', 'right');
 }
