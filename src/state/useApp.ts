@@ -460,6 +460,8 @@ export function useApp() {
         scores.push({
           rosterId: r.roster_id, week: wk, points: r.points,
           ...(r.matchup_id != null ? { matchup: r.matchup_id } : {}),
+          // An empty slot arrives as a player called "0".
+          lineup: (r.starters || []).filter(id => id && id !== '0').map(id => ({ id, pts: r.players_points?.[id] || 0 })),
         });
         /* The same payload carries what every man on the roster scored, in
          * this league's own scoring. A zero is a bye or a week he did not

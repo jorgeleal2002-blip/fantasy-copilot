@@ -348,6 +348,11 @@ export function makeWeekStats(
       s.rec_yd = Math.round((s.rec || 0) * (6 + r() * 11));
       s.rec_td = Math.round(r() * 1.3);
     }
+    // The share of it near the goal line, off the id and week so that nothing
+    // drawn from the generator above moves.
+    const near = ((Number(id) || id.length) * 7 + week * 13) % 5;
+    if (s.rush_att) s.rush_rz_att = Math.min(s.rush_att, near);
+    if (s.rec_tgt) s.rec_rz_tgt = Math.min(s.rec_tgt, near % 3);
     out[id] = s;
   }
   return out;

@@ -1,13 +1,17 @@
+import { key, type Expected } from './expected';
 import { finishedWeeks, type WeekScore } from './power';
 import type { LeagueRow } from './types';
 
 /**
  * Who has the record he does not deserve.
  *
- * Everything counted here is Sleeper's: weekly scores, records and Max PF, and
- * none of it this app's opinion of a player. Three readings of how often a
- * team should win, each in the same unit, a share of games:
+ * Everything counted here is Sleeper's: weekly scores, stat lines, records and
+ * Max PF, and none of it this app's opinion of a player. Four readings of how
+ * often a team should win, each in the same unit, a share of games:
  *
+ *  - expected points: what its starters' chances were worth each week (see
+ *    `expectedPoints`), set against every other team's that week. Touchdown
+ *    luck and the schedule are both out of it, so it counts for the most;
  *  - all-play: how much of the league each of its scores would have beaten
  *    that week, which takes the schedule out of it;
  *  - scoring: the chance its normal week beats the league's, from its average
@@ -20,7 +24,7 @@ import type { LeagueRow } from './types';
  * the wins a team has over them. It is given in wins because a score out of a
  * hundred had to be explained every time, and "+2.5 lucky wins" does not.
  */
-export const FRAUD_WEIGHTS = { allPlay: 0.4, scoring: 0.35, potential: 0.25 };
+export const FRAUD_WEIGHTS = { expected: 0.5, allPlay: 0.2, scoring: 0.15, potential: 0.15 };
 /** A game this close could have gone either way. */
 export const CLOSE = 10;
 
@@ -41,6 +45,10 @@ export interface FraudTeam {
   /** record in games decided by ten points or fewer; null with no pairings */
   close: string | null;
   pointsFor: number;
+  /** null without the stat lines to work them out from */
+  expectedPoints: number | null;
+  /** touchdowns scored over the ones the chances were worth */
+  tdLuck: number | null;
   /** null where Sleeper did not send it for the whole league */
   maxPoints: number | null;
   /** how far a normal week lands from the average, in points */
@@ -51,8 +59,9 @@ export interface FraudReport {
   teams: FraudTeam[];
   weeks: number;
   lastWeek: number;
-  /** false when Max PF was missing, and the other two carried its weight */
+  /** false when one was missing, and the others carried its weight */
   hasMax: boolean;
+  hasExpected: boolean;
 }
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -80,11 +89,16 @@ export function winChances(n: number, p: number): number[] {
   return at;
 }
 
-/** Null until there are two finished weeks: a spread needs more than one. */
-export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: number): FraudReport | null {
-  // The regular season only: it is what the record is made of.
+/** The regular season only, and only what is finished: it is what the record
+ *  is made of. */
+export function countedScores(rows: LeagueRow[], raw: WeekScore[], playoffStart: number): WeekScore[] {
   const done = finishedWeeks(raw, rows.length);
-  const scores = raw.filter(s => done.has(s.week) && s.week < playoffStart);
+  return raw.filter(s => done.has(s.week) && s.week < playoffStart);
+}
+
+/** Null until there are two finished weeks: a spread needs more than one. */
+export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: number, exp: Expected | null = null): FraudReport | null {
+  const scores = countedScores(rows, raw, playoffStart);
   const weeks = new Set(scores.map(s => s.week));
   if (weeks.size < 2 || rows.length < 2) return null;
 
@@ -96,17 +110,28 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
   const hasMax = rows.every(r => (r.record.maxPoints ?? 0) > 0);
   const leagueMax = hasMax ? mean(rows.map(r => r.record.maxPoints as number)) / weeks.size : 0;
 
+  /* The rates are the whole NFL's and these are the players worth starting, so
+     lineups beat them by a little across the board. Scaled so the league's
+     expected points add up to its real ones, what is left is each team's own. */
+  const xOf = (s: WeekScore) => exp?.points.get(key(s.rosterId, s.week)) ?? 0;
+  const xTotal = scores.reduce((a, s) => a + xOf(s), 0);
+  const scale = xTotal > 0 ? scores.reduce((a, s) => a + s.points, 0) / xTotal : 0;
+  const hasExpected = scale > 0;
+  // How far a real week lands from what was expected of it.
+  const miss = Math.max(1, Math.sqrt(mean(scores.map(s => (s.points - xOf(s) * scale) ** 2))));
+
   const teams = rows.map((r): FraudTeam => {
     const mine = of.get(r.id) || [];
     const pts = pointsOf(r.id);
     const swing = sdOf(pts);
 
-    let beaten = 0, met = 0;
+    let beaten = 0, met = 0, due = 0;
     let cw = 0, cl = 0, paired = false;
     for (const s of mine) {
       for (const o of scores) {
         if (o.week !== s.week || o.rosterId === r.id) continue;
         met++;
+        due += normalCdf(((xOf(s) - xOf(o)) * scale) / Math.hypot(miss, miss));
         beaten += s.points > o.points ? 1 : s.points === o.points ? 0.5 : 0;
         if (s.matchup != null && o.matchup === s.matchup) {
           paired = true;
@@ -121,9 +146,11 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
       ? normalCdf(((r.record.maxPoints as number) / weeks.size - leagueMax) / Math.hypot(typical, typical))
       : null;
     const w = FRAUD_WEIGHTS;
-    const share = potential == null
-      ? (w.allPlay * allPlay + w.scoring * scoring) / (w.allPlay + w.scoring)
-      : w.allPlay * allPlay + w.scoring * scoring + w.potential * potential;
+    const parts: [number, number][] = [[w.allPlay, allPlay], [w.scoring, scoring]];
+    if (hasExpected && met) parts.push([w.expected, due / met]);
+    if (potential != null) parts.push([w.potential, potential]);
+    const share = parts.reduce((a, [k, x]) => a + k * x, 0) / parts.reduce((a, [k]) => a + k, 0);
+    const td = exp?.tds.get(r.id);
 
     const games = r.record.wins + r.record.losses + r.record.ties;
     const wins = r.record.wins + r.record.ties / 2;
@@ -136,10 +163,12 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
       orBetter: sum(k => k >= wins), orWorse: sum(k => k <= wins),
       close: paired ? cw + '-' + cl : null,
       pointsFor: r.record.pointsFor,
+      expectedPoints: hasExpected ? mine.reduce((a, s) => a + xOf(s) * scale, 0) : null,
+      tdLuck: hasExpected && td ? td.got - td.due : null,
       maxPoints: hasMax ? r.record.maxPoints as number : null,
       swing,
     };
   }).sort((a, b) => b.luck - a.luck);
   teams.forEach((t, i) => { t.rank = i + 1; });
-  return { teams, weeks: weeks.size, lastWeek: Math.max(...weeks), hasMax };
+  return { teams, weeks: weeks.size, lastWeek: Math.max(...weeks), hasMax, hasExpected };
 }

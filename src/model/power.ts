@@ -35,6 +35,8 @@ export interface WeekScore {
   points: number;
   /** who played whom: two teams in a week share one. Absent on a bye. */
   matchup?: number;
+  /** who started and what each scored, in this league's points */
+  lineup?: { id: string; pts: number }[];
 }
 
 export interface AllPlay {
