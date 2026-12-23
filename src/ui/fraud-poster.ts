@@ -13,8 +13,13 @@ const SOFT = '#5C6278';
 
 const ordinal = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
+/** A wait with an end: a picture or a font that never answers must not hold
+ *  the whole page blank. */
+const within = <T,>(ms: number, p: Promise<T>, otherwise: T): Promise<T> =>
+  Promise.race([p, new Promise<T>(ok => setTimeout(() => ok(otherwise), ms))]);
+
 function load(url: string): Promise<HTMLImageElement | null> {
-  return new Promise(ok => {
+  return within(6000, new Promise<HTMLImageElement | null>(ok => {
     const img = new Image();
     // Without this a picture off another host makes the page unreadable, and
     // a page that cannot be read back cannot be saved.
@@ -22,7 +27,7 @@ function load(url: string): Promise<HTMLImageElement | null> {
     img.onload = () => ok(img);
     img.onerror = () => ok(null);
     img.src = url;
-  });
+  }), null);
 }
 
 /** Dark red at 100, pale by the average, dark green at 0. */
@@ -37,7 +42,7 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     load('./icon-round-d7-256.png'),
     ...rep.teams.map(t => (t.avatar ? load(t.avatar) : Promise.resolve(null))),
   ]);
-  try { await Promise.all(['500', '600', '800'].map(w => document.fonts.load(w + ' 20px Inter'))); } catch { /* the system face will do */ }
+  try { await within<unknown>(3000, Promise.all(['500', '800'].map(w => document.fonts.load(w + ' 20px Inter'))), null); } catch { /* the system face will do */ }
 
   canvas.width = POSTER.w;
   canvas.height = POSTER.h;
