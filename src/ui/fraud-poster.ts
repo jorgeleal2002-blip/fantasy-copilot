@@ -1,34 +1,10 @@
 import { CLOSE, FRAUD_WEIGHTS, type FraudReport } from '../model/fraud';
 
-/** The page in its own units, three by four; drawn at SCALE of them. */
-const W = 900;
-const H = 1200;
-const SCALE = 2;
-export const POSTER = { w: W * SCALE, h: H * SCALE };
+import { INK, load, RED, sheet, SOFT, W } from './poster-kit';
 
-const NAVY = '#00205B';
-const RED = '#C8102E';
-const INK = '#14172B';
-const SOFT = '#5C6278';
+const H = 1200;
 
 const pts = (n: number | null) => (n == null ? '—' : Math.round(n).toLocaleString('en-US'));
-
-/** A wait with an end: a picture or a font that never answers must not hold
- *  the whole page blank. */
-const within = <T,>(ms: number, p: Promise<T>, otherwise: T): Promise<T> =>
-  Promise.race([p, new Promise<T>(ok => setTimeout(() => ok(otherwise), ms))]);
-
-function load(url: string): Promise<HTMLImageElement | null> {
-  return within(6000, new Promise<HTMLImageElement | null>(ok => {
-    const img = new Image();
-    // Without this a picture off another host makes the page unreadable, and
-    // a page that cannot be read back cannot be saved.
-    img.crossOrigin = 'anonymous';
-    img.onload = () => ok(img);
-    img.onerror = () => ok(null);
-    img.src = url;
-  }), null);
-}
 
 /** "+2.5", "−1.4"; a team dead on its due is "0.0", with no sign. */
 const signed = (luck: number) => {
@@ -48,78 +24,16 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     load('./icon-round-d7-256.png'),
     ...rep.teams.map(t => (t.avatar ? load(t.avatar) : Promise.resolve(null))),
   ]);
-  try { await within<unknown>(3000, Promise.all(['500', '800'].map(w => document.fonts.load(w + ' 20px Inter'))), null); } catch { /* the system face will do */ }
-
-  canvas.width = POSTER.w;
-  canvas.height = POSTER.h;
-  const g = canvas.getContext('2d');
-  if (!g) throw new Error('canvas');
-  g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-  g.textBaseline = 'middle';
-  const text = (s: string, x: number, y: number, px: number, weight: number, color: string,
-    align: CanvasTextAlign = 'left', max = 0) => {
-    g.font = `${weight} ${px}px Inter, system-ui, sans-serif`;
-    g.fillStyle = color;
-    g.textAlign = align;
-    let out = s;
-    if (max && g.measureText(out).width > max) {
-      // By character, not by code unit: half an emoji is a box.
-      const ch = [...out];
-      while (ch.length > 1 && g.measureText(ch.join('') + '…').width > max) ch.pop();
-      out = ch.join('').trimEnd() + '…';
-    }
-    g.fillText(out, x, y);
-  };
-  const box = (x: number, y: number, w: number, h: number, r: number, color: string | CanvasGradient) => {
-    const k = Math.min(r, w / 2, h / 2);
-    g.beginPath();
-    g.moveTo(x + k, y);
-    g.arcTo(x + w, y, x + w, y + h, k);
-    g.arcTo(x + w, y + h, x, y + h, k);
-    g.arcTo(x, y + h, x, y, k);
-    g.arcTo(x, y, x + w, y, k);
-    g.closePath();
-    g.fillStyle = color;
-    g.fill();
-  };
-
-  /** A team's picture in a ring, or its initial where there is none. */
-  const portrait = (img: HTMLImageElement | null, name: string, cx: number, cy: number, r: number, ring: string, wide: number) => {
-    g.beginPath(); g.arc(cx, cy, r + wide, 0, Math.PI * 2); g.fillStyle = ring; g.fill();
-    g.save();
-    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
-    g.fillStyle = '#DDE2EE';
-    g.fillRect(cx - r, cy - r, r * 2, r * 2);
-    if (img) {
-      // Filled, not squashed: not every league's pictures are square.
-      const k = Math.max((r * 2) / img.width, (r * 2) / img.height);
-      g.drawImage(img, cx - (img.width * k) / 2, cy - (img.height * k) / 2, img.width * k, img.height * k);
-    }
-    g.restore();
-    if (!img) text([...name][0]?.toUpperCase() || '?', cx, cy, r * 0.9, 800, NAVY, 'center');
-  };
+  const { g, text, box, portrait, header, footer, slope } = await sheet(canvas, H);
   const n = rep.teams.length;
 
-  g.fillStyle = '#EEF1F7';
-  g.fillRect(0, 0, W, H);
-  const sky = g.createLinearGradient(0, 0, W, 210);
-  sky.addColorStop(0, NAVY);
-  sky.addColorStop(1, '#0B3A8F');
-  g.fillStyle = sky;
-  g.fillRect(0, 0, W, 210);
-  text('FRAUD WATCH', 36, 42, 38, 800, '#FFFFFF');
-  text(league, 36, 76, 17, 600, '#C9D3E8', 'left', 560);
-  text(`THROUGH WEEK ${rep.lastWeek}`, W - 36, 42, 15, 800, '#FFFFFF', 'right');
-  text('Whose record is a lie', W - 36, 72, 14, 500, '#C9D3E8', 'right');
+  header('FRAUD WATCH', league, `THROUGH WEEK ${rep.lastWeek}`, 'Whose record is a lie');
 
   // The two ends of the table, large: the fraud, and the one he robbed.
   const hero = (x: number, w: number, label: string, i: number, from: string, to: string) => {
     const t = rep.teams[i];
     const y = 104, h = 176;
-    const fill = g.createLinearGradient(x, y, x + w, y + h);
-    fill.addColorStop(0, from);
-    fill.addColorStop(1, to);
-    box(x, y, w, h, 16, fill);
+    box(x, y, w, h, 16, slope(x, y, w, h, from, to));
     const r = 46, cx = x + 24 + r;
     portrait(faces[i], t.name, cx, y + 104, r, '#FFFFFF', 4);
     text(label, x + 24, y + 28, 13, 800, '#FFFFFF');
@@ -198,9 +112,5 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     ? 'xPF = points the starters’ targets, carries, air yards and red-zone chances were worth. TD ± = touchdowns over expected.'
     : 'Player stat lines could not be read, so expected points are left out.', W / 2, 1104, 11, 500, SOFT, 'center');
 
-  g.fillStyle = RED;
-  g.fillRect(0, H - 84, W, 84);
-  if (logo) g.drawImage(logo, 36, H - 74, 64, 64);
-  text('Powered by Doctors', logo ? 114 : 36, H - 42, 26, 800, '#FFFFFF');
-  text(`${rep.weeks} WEEKS · ${n} TEAMS`, W - 36, H - 42, 14, 800, '#FFFFFF', 'right');
+  footer(logo, `${rep.weeks} WEEKS · ${n} TEAMS`);
 }

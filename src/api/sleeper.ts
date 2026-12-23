@@ -1,5 +1,5 @@
 import type {
-  LeagueBundle, PlayerCatalog, SleeperDraft, SleeperLeague, SleeperPick,
+  BracketGame, LeagueBundle, PlayerCatalog, SleeperDraft, SleeperLeague, SleeperPick,
   SleeperMatchup, SleeperNflState,
   SleeperRoster, SleeperStatLine, SleeperTradedPick, SleeperTransaction, SleeperUser,
 } from './types';
@@ -130,6 +130,8 @@ export const getDraftPicks = (draftId: string) => get<SleeperPick[]>('/draft/' +
 export const getMatchups = (lid: string, week: number) =>
   // A live score the browser answers from its own cache is a stale one.
   get<SleeperMatchup[]>('/league/' + lid + '/matchups/' + week, { cache: 'no-store' });
+export const getWinnersBracket = (lid: string) =>
+  get<BracketGame[] | null>('/league/' + lid + '/winners_bracket', { cache: 'no-store' });
 export const getNflState = () => get<SleeperNflState>('/state/nfl');
 /** Sleeper keeps transactions a week at a time; there is no endpoint for the
  *  season, so a season is that call repeated. */

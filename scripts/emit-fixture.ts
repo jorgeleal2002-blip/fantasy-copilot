@@ -30,6 +30,13 @@ const routes: Record<string, unknown> = {
   [`/v1/league/${LEAGUE_ID}/traded_picks`]: makeTraded(),
   [`/v1/draft/${DRAFT_ID}`]: makeDraft(),
   [`/v1/draft/${DRAFT_ID}/picks`]: makePicks(),
+  // The semi-finals: the two byes against the winners of round one.
+  [`/v1/league/${LEAGUE_ID}/winners_bracket`]: [
+    { r: 1, m: 1, t1: 4, t2: 5, w: 4, l: 5 }, { r: 1, m: 2, t1: 3, t2: 6, w: 6, l: 3 },
+    { r: 2, m: 3, t1: 1, t2: 4, t2_from: { w: 1 } }, { r: 2, m: 4, t1: 2, t2: 6, t2_from: { w: 2 } },
+    { r: 3, m: 6, t1: null, t2: null, t1_from: { w: 3 }, t2_from: { w: 4 }, p: 1 },
+    { r: 3, m: 7, t1: null, t2: null, t1_from: { l: 3 }, t2_from: { l: 4 }, p: 3 },
+  ],
   '/v1/players/nfl': players,
   // three seasons, so the expected-TD regression and the blend both have
   // something real to chew on

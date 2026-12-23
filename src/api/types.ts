@@ -237,6 +237,23 @@ export interface SleeperMatchup {
   players_points?: Record<string, number> | null;
 }
 
+/** One game of the winners' bracket. */
+export interface BracketGame {
+  /** round, and the game's own number */
+  r: number;
+  m: number;
+  /** roster ids, null until the game that sends them is over */
+  t1?: number | null;
+  t2?: number | null;
+  w?: number | null;
+  l?: number | null;
+  /** the game each side is the winner or the loser of */
+  t1_from?: { w?: number; l?: number } | null;
+  t2_from?: { w?: number; l?: number } | null;
+  /** the place it is played for; 1 is the title */
+  p?: number | null;
+}
+
 /** Where the NFL season currently is. */
 export interface SleeperNflState {
   week?: number;
