@@ -56,7 +56,7 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
   box(36, top, W - 72, bottom - top, 16, '#FFFFFF');
   const y0 = top + 44;
   const row = Math.min(72, (bottom - y0 - 12) / n);
-  const REC = 322, EXP = 386, zero = 536, half = 72, CLOSE_X = 676, PF = 716, XPF = 757, TD = 795, MAX = 835;
+  const REC = 312, EXP = 370, zero = 500, half = 56, CLOSE_X = 624, PF = 664, XPF = 706, TD = 746, RIV = 790, MAX = 839;
   const headY = top + 25;
   text('TEAM', 128, headY, 11, 800, SOFT);
   text('RECORD', REC, headY, 11, 800, SOFT, 'center');
@@ -67,6 +67,7 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
   text('MAX PF', MAX, headY, 11, 800, SOFT, 'center');
   text('xPF', XPF, headY, 11, 800, SOFT, 'center');
   text('TD ±', TD, headY, 11, 800, SOFT, 'center');
+  text('RIVALS', RIV, headY, 11, 800, SOFT, 'center');
 
   const face = Math.min(20, row / 2 - 7);
   const px = row >= 44 ? 17 : 14;
@@ -91,6 +92,10 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     text(pts(t.maxPoints), MAX, mid, 13, 600, INK, 'center');
     text(pts(t.expectedPoints), XPF, mid, 13, 600, INK, 'center');
     text(t.tdLuck == null ? '—' : signed(t.tdLuck), TD, mid, 13, 600, INK, 'center');
+    // Whole points, and in colour: a plus here is points that went against him.
+    const riv = t.rivalLuck == null ? null : Math.round(t.rivalLuck);
+    text(riv == null ? '—' : riv === 0 ? '0' : (riv > 0 ? '+' : '−') + Math.abs(riv), RIV, mid, 13, 800,
+      !riv ? INK : riv > 0 ? '#17824B' : RED, 'center');
   });
   g.strokeStyle = INK;
   g.lineWidth = 1.5;
@@ -109,7 +114,7 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
   text('Expected wins: ' + used.map(([k, name]) => `${Math.round((k / all) * 100)}% ${name}`).join(', ')
     + `. Close = games within ${CLOSE} points. All Sleeper data.`, W / 2, 1089, 11, 500, SOFT, 'center');
   text(rep.hasExpected
-    ? 'xPF = points the starters’ targets, carries, air yards and red-zone chances were worth. TD ± = touchdowns over expected.'
+    ? 'xPF = points its starters’ chances were worth. TD ± = touchdowns over expected. Rivals = points opponents scored over their xPF.'
     : 'Player stat lines could not be read, so expected points are left out.', W / 2, 1104, 11, 500, SOFT, 'center');
 
   footer(logo, `${rep.weeks} WEEKS · ${n} TEAMS`);

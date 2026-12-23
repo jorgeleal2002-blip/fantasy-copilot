@@ -49,6 +49,9 @@ export interface FraudTeam {
   expectedPoints: number | null;
   /** touchdowns scored over the ones the chances were worth */
   tdLuck: number | null;
+  /** points its own opponents scored over what their chances were worth. Not
+   *  in the ranking: it says where the luck came from */
+  rivalLuck: number | null;
   /** null where Sleeper did not send it for the whole league */
   maxPoints: number | null;
   /** how far a normal week lands from the average, in points */
@@ -126,7 +129,7 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
     const swing = sdOf(pts);
 
     let beaten = 0, met = 0, due = 0;
-    let cw = 0, cl = 0, paired = false;
+    let cw = 0, cl = 0, paired = false, over = 0;
     for (const s of mine) {
       for (const o of scores) {
         if (o.week !== s.week || o.rosterId === r.id) continue;
@@ -135,6 +138,7 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
         beaten += s.points > o.points ? 1 : s.points === o.points ? 0.5 : 0;
         if (s.matchup != null && o.matchup === s.matchup) {
           paired = true;
+          over += o.points - xOf(o) * scale;
           const by = s.points - o.points;
           if (by && Math.abs(by) <= CLOSE) { if (by > 0) cw++; else cl++; }
         }
@@ -164,6 +168,7 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
       close: paired ? cw + '-' + cl : null,
       pointsFor: r.record.pointsFor,
       expectedPoints: hasExpected ? mine.reduce((a, s) => a + xOf(s) * scale, 0) : null,
+      rivalLuck: hasExpected && paired ? over : null,
       tdLuck: hasExpected && td ? td.got - td.due : null,
       maxPoints: hasMax ? r.record.maxPoints as number : null,
       swing,

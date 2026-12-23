@@ -85,5 +85,12 @@ describe('the fraud ranking with expected points', () => {
     // The league's expected points add up to its real ones.
     const all = fraudReport(rows, scores, 15, exp)!;
     expect(all.teams.reduce((a, t) => a + t.expectedPoints!, 0)).toBeCloseTo(840);
+    // With 1 v 2 and 3 v 4 both weeks, team 2 is who team 1's touchdowns beat.
+    const met = fraudReport(rows, scores.map(s => ({ ...s, matchup: s.rosterId < 3 ? 1 : 2 })), 15, exp)!;
+    const rivals = (id: number) => met.teams.find(t => t.id === id)!.rivalLuck!;
+    expect(rivals(2)).toBeCloseTo(2 * (120 - 70 * (840 / 740)));
+    expect(rivals(1)).toBeCloseTo(2 * (100 - 100 * (840 / 740)));
+    const alone = fraudReport(rows, scores.map(s => ({ ...s, matchup: undefined })), 15, exp)!;
+    expect(alone.teams[0].rivalLuck).toBeNull();
   });
 });
