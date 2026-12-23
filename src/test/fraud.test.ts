@@ -28,16 +28,16 @@ describe('fraudReport', () => {
 
   it('ranks the best record on the worst team first and the reverse last', () => {
     expect(rep.teams.map(t => t.id)).toEqual([1, 2, 3, 4]);
-    expect(rep.teams[0].score).toBeGreaterThan(95);
     expect(rep.teams[0].orBetter).toBeLessThan(0.05);
-    expect(rep.teams[3].score).toBeLessThan(5);
+    expect(rep.teams[3].luck).toBeLessThan(-2);
+    expect(rep.teams[3].orWorse).toBeLessThan(0.05);
     expect(rep.teams[0].luck).toBeGreaterThan(2);
   });
-  it('puts a record that is just what was expected at 50', () => {
+  it('puts a record that is just what was expected at no luck at all', () => {
     // Four level teams, two weeks, one win each.
     const even = fraudReport([1, 2, 3, 4].map(i => row(i, 1, 1, 200)),
       [...week(1, [100, 90, 100, 90]), ...week(2, [90, 100, 90, 100])], 15)!;
-    even.teams.forEach(t => expect(t.score).toBeCloseTo(50));
+    even.teams.forEach(t => expect(t.luck).toBeCloseTo(0));
   });
   it('counts the close games, and only those', () => {
     // Weeks 1 and 3 were 7 and 36 apart, week 2 was 15.
@@ -47,7 +47,7 @@ describe('fraudReport', () => {
   });
   it('pays no attention to the ratings of this app', () => {
     const rated = fraudReport(rows.map(r => ({ ...r, fit: 100 - r.id, now: r.id * 9 })), scores, 15)!;
-    expect(rated.teams.map(t => t.score)).toEqual(rep.teams.map(t => t.score));
+    expect(rated.teams.map(t => t.luck)).toEqual(rep.teams.map(t => t.luck));
   });
   it('leaves out the playoffs and any week still being played', () => {
     const more = [...scores, ...week(4, [0, 90, 90, 90]), ...week(15, [200, 1, 1, 1])];

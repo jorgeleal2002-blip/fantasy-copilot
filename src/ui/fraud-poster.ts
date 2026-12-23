@@ -30,13 +30,16 @@ function load(url: string): Promise<HTMLImageElement | null> {
   }), null);
 }
 
-/** Never quite 0 or 100: these are odds, and odds are not certain. */
-const mark = (score: number) => String(Math.min(99, Math.max(1, Math.round(score))));
+/** "+2.5", "−1.4"; a team dead on its due is "0.0", with no sign. */
+const signed = (luck: number) => {
+  const n = Math.abs(luck).toFixed(1);
+  return n === '0.0' ? n : (luck > 0 ? '+' : '−') + n;
+};
 
-/** Dark red at 100, pale by the average, dark green at 0. */
-function barColor(score: number): string {
-  const far = Math.min(1, Math.abs(score - 50) / 40);
-  return score >= 50 ? `hsl(0, 62%, ${Math.round(80 - 48 * far)}%)` : `hsl(145, 38%, ${Math.round(74 - 46 * far)}%)`;
+/** Red for wins not earned, green for wins owed, darker the more of them. */
+function barColor(luck: number, most: number): string {
+  const far = Math.abs(luck) / most;
+  return luck >= 0 ? `hsl(0, 65%, ${Math.round(74 - 36 * far)}%)` : `hsl(145, 42%, ${Math.round(66 - 34 * far)}%)`;
 }
 
 /** The fraud table as a page to print or post, on the canvas given. */
@@ -120,7 +123,8 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     const r = 46, cx = x + 24 + r;
     portrait(faces[i], t.name, cx, y + 104, r, '#FFFFFF', 4);
     text(label, x + 24, y + 28, 13, 800, '#FFFFFF');
-    text(mark(t.score), x + w - 24, y + 36, 46, 800, '#FFFFFF', 'right');
+    text(signed(t.luck), x + w - 24, y + 36, 46, 800, '#FFFFFF', 'right');
+    text(i === 0 ? 'LUCKY WINS' : 'WINS ROBBED', x + w - 24, y + 66, 12, 800, '#FFFFFF', 'right');
     const tx = cx + r + 20, room = x + w - 20 - tx;
     text(t.name, tx, y + 86, 22, 800, '#FFFFFF', 'left', room);
     text(`Record ${t.record}`, tx, y + 113, 15, 600, '#FFFFFF', 'left', room);
@@ -138,20 +142,21 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
   box(36, top, W - 72, bottom - top, 16, '#FFFFFF');
   const y0 = top + 44;
   const row = Math.min(72, (bottom - y0 - 12) / n);
-  const REC = 322, EXP = 386, barX = 424, full = 140, LUCK = 632, CLOSE_X = 682, PF = 733, MAX = 787, WK = 838;
+  const REC = 322, EXP = 386, zero = 536, half = 72, CLOSE_X = 682, PF = 733, MAX = 787, WK = 838;
   const headY = top + 25;
   text('TEAM', 128, headY, 11, 800, SOFT);
   text('RECORD', REC, headY, 11, 800, SOFT, 'center');
   text('EXP. W', EXP, headY, 11, 800, SOFT, 'center');
-  text('FRAUD SCORE', barX, headY, 11, 800, SOFT);
+  text('← ROBBED  ·  LUCKY →', zero, headY, 11, 800, SOFT, 'center');
   text('PF', PF, headY, 11, 800, SOFT, 'center');
-  text('LUCK', LUCK, headY, 11, 800, SOFT, 'center');
   text('CLOSE', CLOSE_X, headY, 11, 800, SOFT, 'center');
   text('MAX PF', MAX, headY, 11, 800, SOFT, 'center');
   text('± WK', WK, headY, 11, 800, SOFT, 'center');
 
   const face = Math.min(20, row / 2 - 7);
   const px = row >= 44 ? 17 : 14;
+  // The longest bar is the luckiest or the unluckiest team, whichever is more.
+  const most = Math.max(1, ...rep.teams.map(t => Math.abs(t.luck)));
   rep.teams.forEach((t, i) => {
     const y = y0 + row * i, mid = y + row / 2;
     g.fillStyle = i % 2 ? '#FFFFFF' : '#F6F8FC';
@@ -162,23 +167,22 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     text(t.record, REC, mid, 15, 800, INK, 'center');
     text(t.expected.toFixed(1), EXP, mid, 15, 500, SOFT, 'center');
     const bh = Math.min(22, row * 0.45);
-    box(barX, mid - bh / 2, full, bh, bh / 2, '#E8ECF4');
-    box(barX, mid - bh / 2, Math.max(bh, (full * t.score) / 100), bh, bh / 2, barColor(t.score));
-    text(mark(t.score), barX + full + 10, mid, 18, 800, INK);
-    text(pts(t.pointsFor), PF, mid, 13, 600, INK, 'center');
-    text((t.luck >= 0 ? '+' : '−') + Math.abs(t.luck).toFixed(1), LUCK, mid, 14, 800, t.luck >= 0 ? RED : '#0C6B3C', 'center');
+    const len = Math.max(3, (half * Math.abs(t.luck)) / most);
+    const up = t.luck >= 0;
+    box(up ? zero : zero - len, mid - bh / 2, len, bh, 4, barColor(t.luck, most));
+    text(signed(t.luck), up ? zero + len + 7 : zero - len - 7, mid, 16, 800, INK, up ? 'left' : 'right');
     text(t.close ?? '—', CLOSE_X, mid, 13, 600, INK, 'center');
+    text(pts(t.pointsFor), PF, mid, 13, 600, INK, 'center');
     text(pts(t.maxPoints), MAX, mid, 13, 600, INK, 'center');
     text(String(Math.round(t.swing)), WK, mid, 13, 600, INK, 'center');
   });
-  // The average, over the bars: which side of it a team ends on is the point.
   g.strokeStyle = INK;
   g.lineWidth = 1.5;
   g.setLineDash([5, 5]);
-  g.beginPath(); g.moveTo(barX + full / 2, y0 + 2); g.lineTo(barX + full / 2, y0 + row * n - 2); g.stroke();
+  g.beginPath(); g.moveTo(zero, y0 + 2); g.lineTo(zero, y0 + row * n - 2); g.stroke();
   g.setLineDash([]);
 
-  text('Fraud score = how many seasons in 100 this team would have a worse record. Dashed line = 50, exactly earned.', W / 2, 1076, 13, 600, INK, 'center');
+  text('Wins above or below what each team should have. +2.5 = two and a half wins it did not earn.', W / 2, 1076, 13, 600, INK, 'center');
   text((rep.hasMax ? 'Expected wins: 40% all-play, 35% scoring and its swing (± WK), 25% Max PF.'
     : 'Expected wins: all-play, and scoring with its swing (± WK).')
     + ` Close = games within ${CLOSE} points. All Sleeper data.`,

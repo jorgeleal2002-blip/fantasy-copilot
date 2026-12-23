@@ -16,9 +16,9 @@ import type { LeagueRow } from './types';
  *  - potential: the same chance for its Max PF, the best lineup of every week,
  *    which is how good the team is in theory.
  *
- * Blended, times the games played, they are the wins expected. The score is
- * where the real wins fall among all the seasons such a team could have had:
- * 95 is a record luckier than 95 in 100 of them, 50 is exactly what it earned.
+ * Blended, times the games played, they are the wins expected; the ranking is
+ * the wins a team has over them. It is given in wins because a score out of a
+ * hundred had to be explained every time, and "+2.5 lucky wins" does not.
  */
 export const FRAUD_WEIGHTS = { allPlay: 0.4, scoring: 0.35, potential: 0.25 };
 /** A game this close could have gone either way. */
@@ -29,8 +29,6 @@ export interface FraudTeam {
   name: string;
   isMe: boolean;
   avatar: string | null;
-  /** 0..100: the share of such seasons with a worse record than this one */
-  score: number;
   rank: number;
   record: string;
   wins: number;
@@ -133,9 +131,6 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
     const sum = (keep: (k: number) => boolean) => at.reduce((a, x, k) => a + (keep(k) ? x : 0), 0);
     return {
       id: r.id, name: r.name, isMe: r.isMe, avatar: r.avatar, rank: 0,
-      // Half of the seasons exactly this good on each side, so a record that
-      // is dead on what was expected comes out in the middle.
-      score: 100 * (sum(k => k < wins) + sum(k => k === wins) / 2),
       record: r.record.label, wins,
       expected: share * games, luck: wins - share * games,
       orBetter: sum(k => k >= wins), orWorse: sum(k => k <= wins),
@@ -144,7 +139,7 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
       maxPoints: hasMax ? r.record.maxPoints as number : null,
       swing,
     };
-  }).sort((a, b) => b.score - a.score || b.luck - a.luck);
+  }).sort((a, b) => b.luck - a.luck);
   teams.forEach((t, i) => { t.rank = i + 1; });
   return { teams, weeks: weeks.size, lastWeek: Math.max(...weeks), hasMax };
 }

@@ -98,7 +98,7 @@ export function FraudWatch({ app, m }: { app: App; m: Model }) {
       {homeScreen && canShare ? <div style={cardNote}>To keep it on your iPhone, pick “Save to Files”.</div> : null}
       {shot ? (
         <img className="fw-page" src={shot}
-          alt={'Fraud ranking: ' + rep.teams.map(t => t.rank + ' ' + t.name + ' ' + Math.round(t.score)).join(', ')} />
+          alt={'Fraud ranking: ' + rep.teams.map(t => t.rank + ' ' + t.name + ' ' + t.luck.toFixed(1)).join(', ')} />
       ) : null}
     </div>
   );
