@@ -4,6 +4,7 @@ import { num } from '../model/math';
 import type { LeagueRow, Model, PlayerFit } from '../model/types';
 import type { App, LeagueView } from '../state/useApp';
 import { Card, Screen, Segmented, type SegOption } from '../ui/primitives';
+import { FraudWatch } from './FraudWatch';
 import { PlayoffChances, useOutlook } from './PlayoffChances';
 import { cardTitle, dim, ellipsis, fitColor } from '../ui/styles';
 import { Matchups } from './Matchups';
@@ -26,16 +27,17 @@ const windowColor = (r: LeagueRow) =>
   r.now <= 0 ? dim(0.52) : r.window === 'contender' ? GOOD : r.window === 'rebuild' ? BAD : MID;
 
 export function LeagueTab({ app, m }: { app: App; m: Model }) {
-  type Mode = 'power' | 'now' | 'future' | 'fit' | 'fitFut' | 'playoffs';
+  type Mode = 'power' | 'now' | 'future' | 'fit' | 'fitFut' | 'playoffs' | 'fraud';
   /* One control carried two questions — what is measured, and when — so it
    * needed four labels of fourteen characters and the fourth fell off the
    * side of the phone. Split in two, every label is a word. */
   const allowed: Mode[] = m.isDynasty
-    ? ['power', 'now', 'future', 'fit', 'fitFut', 'playoffs']
-    : ['power', 'now', 'fit', 'playoffs'];
+    ? ['power', 'now', 'future', 'fit', 'fitFut', 'playoffs', 'fraud']
+    : ['power', 'now', 'fit', 'playoffs', 'fraud'];
   const mode: Mode = allowed.includes(app.rankMode) ? app.rankMode : 'power';
   const isPower = mode === 'power';
   const isPlayoffs = mode === 'playoffs';
+  const isFraud = mode === 'fraud';
   const { out: outlook, playoffTeams } = useOutlook(app, m);
   const isFitMode = mode === 'fit' || mode === 'fitFut';
   const ahead = mode === 'future' || mode === 'fitFut';
@@ -43,18 +45,19 @@ export function LeagueTab({ app, m }: { app: App; m: Model }) {
   /* Three questions, not two. "Power" is who has actually been the best;
    * the other two are what each roster is worth, which is a different
    * question and regularly a different order. */
-  const measures: SegOption<'power' | 'strength' | 'rating' | 'playoffs'>[] = [
+  const measures: SegOption<'power' | 'strength' | 'rating' | 'playoffs' | 'fraud'>[] = [
     { key: 'power', label: 'Power' },
     { key: 'strength', label: 'Strength' },
     { key: 'rating', label: 'Rating' },
     { key: 'playoffs', label: 'Playoffs' },
+    { key: 'fraud', label: 'Fraud' },
   ];
   const horizons: SegOption<'today' | 'ahead'>[] = [
     { key: 'today', label: 'Today' },
     { key: 'ahead', label: 'In 2 years' },
   ];
-  const pick = (meas: 'power' | 'strength' | 'rating' | 'playoffs', when: boolean) => app.setRankMode(
-    meas === 'power' ? 'power' : meas === 'playoffs' ? 'playoffs'
+  const pick = (meas: 'power' | 'strength' | 'rating' | 'playoffs' | 'fraud', when: boolean) => app.setRankMode(
+    meas === 'power' ? 'power' : meas === 'playoffs' || meas === 'fraud' ? meas
       : meas === 'rating' ? (when ? 'fitFut' : 'fit')
         : (when ? 'future' : 'now'),
   );
@@ -96,13 +99,13 @@ export function LeagueTab({ app, m }: { app: App; m: Model }) {
         <>
           <Segmented
             options={measures}
-            value={isPower ? 'power' : isPlayoffs ? 'playoffs' : isFitMode ? 'rating' : 'strength'}
+            value={isPower ? 'power' : isPlayoffs ? 'playoffs' : isFraud ? 'fraud' : isFitMode ? 'rating' : 'strength'}
             onChange={v => pick(v, ahead)}
           />
           {/* Only a dynasty has a future to look at: a redraft roster two seasons
               out is not a thing anybody owns. And a power ranking has no horizon
               — it is the season that happened. */}
-          {m.isDynasty && !isPower && !isPlayoffs ? (
+          {m.isDynasty && !isPower && !isPlayoffs && !isFraud ? (
             <Segmented
               options={horizons}
               value={ahead ? 'ahead' : 'today'}
@@ -111,7 +114,7 @@ export function LeagueTab({ app, m }: { app: App; m: Model }) {
             />
           ) : null}
 
-          {isPlayoffs ? (
+          {isFraud ? <FraudWatch app={app} m={m} /> : isPlayoffs ? (
             outlook ? <PlayoffChances app={app} m={m} out={outlook} playoffTeams={playoffTeams} />
               : <div style={{ fontSize: 13, color: dim(0.62), padding: '12px 4px' }}>
                 {app.schedule.length ? 'No games left to simulate.' : 'Reading the schedule…'}

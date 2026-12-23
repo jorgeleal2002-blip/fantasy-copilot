@@ -1,0 +1,90 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { fraudReport } from '../model/fraud';
+import type { Model } from '../model/types';
+import type { App } from '../state/useApp';
+import { POSTER, drawFraud } from '../ui/fraud-poster';
+import { jpegPdf } from '../ui/pdf';
+import { Empty } from '../ui/primitives';
+import { cardNote } from '../ui/styles';
+
+/**
+ * The league by how little its records are deserved, as one page to pass
+ * around. What is on screen is the page itself, so what is saved is what was
+ * seen.
+ */
+export function FraudWatch({ app, m }: { app: App; m: Model }) {
+  const upTo = Math.max(app.week ?? 1, app.nflWeek ?? 1);
+  useEffect(() => { void app.fetchWeekScores(upTo); }, [app.fetchWeekScores, upTo]);
+  const playoffStart = Number(m.league.settings?.playoff_week_start) || 15;
+  const rep = useMemo(
+    () => fraudReport(m.leagueRows, app.weekScores, playoffStart),
+    [m.leagueRows, app.weekScores, playoffStart],
+  );
+
+  const canvas = useRef<HTMLCanvasElement>(null);
+  /* Made as soon as the page is drawn, not on the tap: an iPhone only opens
+     its share sheet straight from a tap, and drawing first loses it. */
+  const [file, setFile] = useState<File | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!rep || !canvas.current) return;
+    let live = true;
+    setFile(null);
+    setFailed(false);
+    // Drawn off screen and copied over, so a redraw does not blink and an
+    // older one still loading its pictures cannot land on top of a newer.
+    const page = document.createElement('canvas');
+    void drawFraud(page, rep, m.league.name)
+      .then(() => new Promise<Blob | null>(ok => page.toBlob(ok, 'image/jpeg', 0.92)))
+      .then(async blob => {
+        if (!blob) throw new Error('jpeg');
+        const jpeg = new Uint8Array(await blob.arrayBuffer());
+        if (!live || !canvas.current) return;
+        canvas.current.width = page.width;
+        canvas.current.height = page.height;
+        canvas.current.getContext('2d')?.drawImage(page, 0, 0);
+        setFile(new File([jpegPdf(jpeg, page.width, page.height, 675)], 'fraud-watch-week-' + rep.lastWeek + '.pdf',
+          { type: 'application/pdf' }));
+      })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [rep, m.league.name]);
+
+  const save = async () => {
+    if (!file) return;
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return;
+      } catch (e) {
+        // Closing the sheet is an answer, not a failure.
+        if ((e as Error).name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  if (!rep) {
+    if (app.powerState === 'loading') {
+      return <div style={{ ...cardNote, padding: '4px 2px' }}>Reading every week of the season…</div>;
+    }
+    if (app.powerState === 'fail') {
+      return <div style={{ ...cardNote, padding: '4px 2px' }}>Sleeper did not return this season&apos;s scores.</div>;
+    }
+    return <Empty title="Too early to call anyone a fraud" body="It takes two finished weeks." />;
+  }
+  return (
+    <div className="fw">
+      <button type="button" className="btn btn-primary fw-save" disabled={!file} onClick={() => void save()}>
+        {failed ? 'Could not make the PDF' : file ? 'Save or share PDF' : 'Making the PDF…'}
+      </button>
+      <canvas ref={canvas} className="fw-page" width={POSTER.w} height={POSTER.h} role="img"
+        aria-label={'Fraud ranking: ' + rep.teams.map(t => t.rank + ' ' + t.name + ' ' + Math.round(t.score)).join(', ')} />
+    </div>
+  );
+}

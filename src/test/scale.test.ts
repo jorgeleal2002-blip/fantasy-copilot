@@ -421,8 +421,10 @@ describe('the palette carries its colour', () => {
 
        Three files may hold colour literals and each has a reason: the two that
        ARE the palette, and the map of NFL team colours, which belong to the
-       teams rather than to this app. The meme overlay keeps its own tints. */
-    const ALLOWED = ['model/constants.ts', 'styles/tokens.css', 'ui/Mark.tsx', 'ui/brainrot.tsx', 'model/nfl-colors.ts'];
+       teams rather than to this app. The meme overlay keeps its own tints, and
+       the fraud page is a sheet of white paper in the badge's navy and red,
+       drawn on a canvas, which cannot read a token. */
+    const ALLOWED = ['ui/fraud-poster.ts', 'model/constants.ts', 'styles/tokens.css', 'ui/Mark.tsx', 'ui/brainrot.tsx', 'model/nfl-colors.ts'];
     const stray: string[] = [];
     for (const f of FILES) {
       if (ALLOWED.some(a => f.path.endsWith(a))) continue;

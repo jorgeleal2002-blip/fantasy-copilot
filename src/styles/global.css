@@ -4469,3 +4469,8 @@ img, svg {
 .po-bar span { display: block; height: 100%; border-radius: 999px; }
 .po-line { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent); }
 .po-line::before, .po-line::after { content: ''; flex: 1; border-top: var(--hairline) dashed color-mix(in srgb, var(--color-accent) 52%, transparent); }
+
+/* The fraud page, as it will be saved. */
+.fw { display: flex; flex-direction: column; gap: 12px; }
+.fw-save { padding: 12px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+.fw-page { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 12px; }
