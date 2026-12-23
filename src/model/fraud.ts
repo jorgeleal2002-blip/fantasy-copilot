@@ -1,41 +1,48 @@
-import { percentile } from './overall';
-import { allPlayRecords, finishedWeeks, type WeekScore } from './power';
+import { finishedWeeks, type WeekScore } from './power';
 import type { LeagueRow } from './types';
 
 /**
  * Who has the record he does not deserve.
  *
- * Everything here is Sleeper's own count, and none of it this app's opinion:
- * no Rating, no market price. The record on one side; on the other what it
- * ought to be, read off three things: the all-play record (every week's score
- * against every team in the league, which takes the schedule out of it), how
- * strong the team is in theory — Sleeper's Max PF, the best lineup of every
- * week — and how steady its scores are from one week to the next. Each is a
- * percentile of the league, so they can be set against each other.
+ * Everything counted here is Sleeper's: weekly scores, records and Max PF, and
+ * none of it this app's opinion of a player. Three readings of how often a
+ * team should win, each in the same unit, a share of games:
  *
- * The score is 50 for a record that is exactly earned — which is also the
- * league average, always — 100 for the best record on the worst team, and 0
- * for the worst record on the best one.
+ *  - all-play: how much of the league each of its scores would have beaten
+ *    that week, which takes the schedule out of it;
+ *  - scoring: the chance its normal week beats the league's, from its average
+ *    and its spread, so a team that swings wildly is pulled toward a coin toss
+ *    however good its average is;
+ *  - potential: the same chance for its Max PF, the best lineup of every week,
+ *    which is how good the team is in theory.
+ *
+ * Blended, times the games played, they are the wins expected. The score is
+ * where the real wins fall among all the seasons such a team could have had:
+ * 95 is a record luckier than 95 in 100 of them, 50 is exactly what it earned.
  */
-export const DESERVED_WEIGHTS = { allPlay: 0.5, potential: 0.3, steady: 0.2 };
+export const FRAUD_WEIGHTS = { allPlay: 0.4, scoring: 0.35, potential: 0.25 };
+/** A game this close could have gone either way. */
+export const CLOSE = 10;
 
 export interface FraudTeam {
   id: number;
   name: string;
   isMe: boolean;
   avatar: string | null;
-  /** 0..100; 50 is a record exactly earned */
+  /** 0..100: the share of such seasons with a worse record than this one */
   score: number;
   rank: number;
   record: string;
-  /** the record the scoring earned: the all-play share over the games played */
-  earned: string;
-  /** the share of all-play games won, 0..1 */
-  allPlay: number;
-  /** wins above what the all-play record says, over the games played */
+  wins: number;
+  expected: number;
+  /** wins over expected */
   luck: number;
+  /** chance of a record at least this good, and at least this bad */
+  orBetter: number;
+  orWorse: number;
+  /** record in games decided by ten points or fewer; null with no pairings */
+  close: string | null;
   pointsFor: number;
-  pointsAgainst: number;
   /** null where Sleeper did not send it for the whole league */
   maxPoints: number | null;
   /** how far a normal week lands from the average, in points */
@@ -46,19 +53,36 @@ export interface FraudReport {
   teams: FraudTeam[];
   weeks: number;
   lastWeek: number;
-  /** false when Max PF was missing and points scored stood in for it */
+  /** false when Max PF was missing, and the other two carried its weight */
   hasMax: boolean;
 }
 
-/** The standard deviation, and the same as a share of the average: twenty
- *  points either way is a wilder team at 90 a week than at 140. */
-function spread(xs: number[]): { sd: number; share: number } {
-  const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
-  const sd = Math.sqrt(xs.reduce((a, x) => a + (x - mean) ** 2, 0) / xs.length);
-  return { sd, share: mean > 0 ? sd / mean : 0 };
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const sdOf = (xs: number[]) => {
+  const m = mean(xs);
+  return Math.sqrt(mean(xs.map(x => (x - m) ** 2)));
+};
+
+/** The normal curve's area below z (Abramowitz & Stegun 26.2.17). */
+export function normalCdf(z: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = Math.exp((-z * z) / 2) / Math.sqrt(2 * Math.PI);
+  const tail = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return z >= 0 ? 1 - tail : tail;
 }
 
-/** Null until there are two finished weeks: steadiness needs more than one. */
+/** The chance of exactly 0, 1, … n wins in n games at p each. */
+export function winChances(n: number, p: number): number[] {
+  let at = [1];
+  for (let g = 0; g < n; g++) {
+    const next = new Array<number>(at.length + 1).fill(0);
+    at.forEach((x, k) => { next[k] += x * (1 - p); next[k + 1] += x * p; });
+    at = next;
+  }
+  return at;
+}
+
+/** Null until there are two finished weeks: a spread needs more than one. */
 export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: number): FraudReport | null {
   // The regular season only: it is what the record is made of.
   const done = finishedWeeks(raw, rows.length);
@@ -66,40 +90,59 @@ export function fraudReport(rows: LeagueRow[], raw: WeekScore[], playoffStart: n
   const weeks = new Set(scores.map(s => s.week));
   if (weeks.size < 2 || rows.length < 2) return null;
 
-  // All or none: a team measured on another scale than the rest is not ranked.
+  const of = new Map(rows.map(r => [r.id, scores.filter(s => s.rosterId === r.id)]));
+  const pointsOf = (id: number) => (of.get(id) || []).map(s => s.points);
+  const league = mean(scores.map(s => s.points));
+  // What one team's week varies by, not how far the teams are apart.
+  const typical = Math.max(1, mean(rows.map(r => sdOf(pointsOf(r.id)))));
   const hasMax = rows.every(r => (r.record.maxPoints ?? 0) > 0);
-  const all = allPlayRecords(scores);
-  const base = rows.map(r => {
+  const leagueMax = hasMax ? mean(rows.map(r => r.record.maxPoints as number)) / weeks.size : 0;
+
+  const teams = rows.map((r): FraudTeam => {
+    const mine = of.get(r.id) || [];
+    const pts = pointsOf(r.id);
+    const swing = sdOf(pts);
+
+    let beaten = 0, met = 0;
+    let cw = 0, cl = 0, paired = false;
+    for (const s of mine) {
+      for (const o of scores) {
+        if (o.week !== s.week || o.rosterId === r.id) continue;
+        met++;
+        beaten += s.points > o.points ? 1 : s.points === o.points ? 0.5 : 0;
+        if (s.matchup != null && o.matchup === s.matchup) {
+          paired = true;
+          const by = s.points - o.points;
+          if (by && Math.abs(by) <= CLOSE) { if (by > 0) cw++; else cl++; }
+        }
+      }
+    }
+    const allPlay = met ? beaten / met : 0.5;
+    const scoring = normalCdf((mean(pts) - league) / Math.hypot(swing, typical));
+    const potential = hasMax
+      ? normalCdf(((r.record.maxPoints as number) / weeks.size - leagueMax) / Math.hypot(typical, typical))
+      : null;
+    const w = FRAUD_WEIGHTS;
+    const share = potential == null
+      ? (w.allPlay * allPlay + w.scoring * scoring) / (w.allPlay + w.scoring)
+      : w.allPlay * allPlay + w.scoring * scoring + w.potential * potential;
+
     const games = r.record.wins + r.record.losses + r.record.ties;
     const wins = r.record.wins + r.record.ties / 2;
-    const allPlay = all.get(r.id)?.pct ?? 0;
-    const wk = spread(scores.filter(s => s.rosterId === r.id).map(s => s.points));
-    const due = Math.round(allPlay * games);
+    const at = winChances(games, Math.min(0.98, Math.max(0.02, share)));
+    const sum = (keep: (k: number) => boolean) => at.reduce((a, x, k) => a + (keep(k) ? x : 0), 0);
     return {
-      r, allPlay, earned: due + '-' + (games - due),
-      won: games ? wins / games : 0,
-      luck: wins - allPlay * games,
-      // Negated, so that more is better here as in the other two.
-      steady: -wk.share,
-      swing: wk.sd,
-      potential: hasMax ? r.record.maxPoints as number : r.record.pointsFor,
-    };
-  });
-  const col = (f: (b: typeof base[number]) => number) => {
-    const xs = base.map(f);
-    return (b: typeof base[number]) => percentile(f(b), xs);
-  };
-  const won = col(b => b.won), play = col(b => b.allPlay), potential = col(b => b.potential), steady = col(b => b.steady);
-  const w = DESERVED_WEIGHTS;
-
-  const teams = base.map(b => {
-    const deserved = w.allPlay * play(b) + w.potential * potential(b) + w.steady * steady(b);
-    return {
-      id: b.r.id, name: b.r.name, isMe: b.r.isMe, avatar: b.r.avatar,
-      score: 50 + (won(b) - deserved) / 2, rank: 0,
-      record: b.r.record.label, earned: b.earned, allPlay: b.allPlay, luck: b.luck,
-      pointsFor: b.r.record.pointsFor, pointsAgainst: b.r.record.pointsAgainst,
-      maxPoints: hasMax ? b.r.record.maxPoints as number : null, swing: b.swing,
+      id: r.id, name: r.name, isMe: r.isMe, avatar: r.avatar, rank: 0,
+      // Half of the seasons exactly this good on each side, so a record that
+      // is dead on what was expected comes out in the middle.
+      score: 100 * (sum(k => k < wins) + sum(k => k === wins) / 2),
+      record: r.record.label, wins,
+      expected: share * games, luck: wins - share * games,
+      orBetter: sum(k => k >= wins), orWorse: sum(k => k <= wins),
+      close: paired ? cw + '-' + cl : null,
+      pointsFor: r.record.pointsFor,
+      maxPoints: hasMax ? r.record.maxPoints as number : null,
+      swing,
     };
   }).sort((a, b) => b.score - a.score || b.luck - a.luck);
   teams.forEach((t, i) => { t.rank = i + 1; });

@@ -1,4 +1,4 @@
-import type { FraudReport } from '../model/fraud';
+import { CLOSE, type FraudReport } from '../model/fraud';
 
 /** The page in its own units, three by four; drawn at SCALE of them. */
 const W = 900;
@@ -29,6 +29,9 @@ function load(url: string): Promise<HTMLImageElement | null> {
     img.src = url;
   }), null);
 }
+
+/** Never quite 0 or 100: these are odds, and odds are not certain. */
+const mark = (score: number) => String(Math.min(99, Math.max(1, Math.round(score))));
 
 /** Dark red at 100, pale by the average, dark green at 0. */
 function barColor(score: number): string {
@@ -117,11 +120,15 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     const r = 46, cx = x + 24 + r;
     portrait(faces[i], t.name, cx, y + 104, r, '#FFFFFF', 4);
     text(label, x + 24, y + 28, 13, 800, '#FFFFFF');
-    text(String(Math.round(t.score)), x + w - 24, y + 36, 46, 800, '#FFFFFF', 'right');
+    text(mark(t.score), x + w - 24, y + 36, 46, 800, '#FFFFFF', 'right');
     const tx = cx + r + 20, room = x + w - 20 - tx;
-    text(t.name, tx, y + 88, 22, 800, '#FFFFFF', 'left', room);
-    text(`Record ${t.record}`, tx, y + 115, 15, 600, '#FFFFFF', 'left', room);
-    text(`Earned ${t.earned} · ${pts(t.pointsFor)} points`, tx, y + 138, 14, 500, '#FFFFFF', 'left', room);
+    text(t.name, tx, y + 86, 22, 800, '#FFFFFF', 'left', room);
+    text(`Record ${t.record}`, tx, y + 113, 15, 600, '#FFFFFF', 'left', room);
+    text(`Expected ${t.expected.toFixed(1)} wins`, tx, y + 135, 14, 600, '#FFFFFF', 'left', room);
+    // The odds of it, on the side of the record that is the story.
+    const odd = i === 0 ? t.orBetter : t.orWorse;
+    const pc = odd < 0.01 ? 'under 1%' : Math.round(odd * 100) + '%';
+    text(`Odds of a record this ${i === 0 ? 'good' : 'bad'}: ${pc}`, tx, y + 155, 14, 600, '#FFFFFF', 'left', room);
   };
   hero(36, 440, 'BIGGEST FRAUD', 0, '#A30D22', '#E0314A');
   hero(488, 376, 'MOST ROBBED', n - 1, '#0C6B3C', '#2BA468');
@@ -131,14 +138,15 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
   box(36, top, W - 72, bottom - top, 16, '#FFFFFF');
   const y0 = top + 44;
   const row = Math.min(72, (bottom - y0 - 12) / n);
-  const REC = 328, EARN = 390, barX = 428, full = 170, PF = 672, PA = 728, MAX = 784, WK = 836;
+  const REC = 322, EXP = 386, barX = 424, full = 140, LUCK = 632, CLOSE_X = 682, PF = 733, MAX = 787, WK = 838;
   const headY = top + 25;
   text('TEAM', 128, headY, 11, 800, SOFT);
   text('RECORD', REC, headY, 11, 800, SOFT, 'center');
-  text('EARNED', EARN, headY, 11, 800, SOFT, 'center');
+  text('EXP. W', EXP, headY, 11, 800, SOFT, 'center');
   text('FRAUD SCORE', barX, headY, 11, 800, SOFT);
   text('PF', PF, headY, 11, 800, SOFT, 'center');
-  text('PA', PA, headY, 11, 800, SOFT, 'center');
+  text('LUCK', LUCK, headY, 11, 800, SOFT, 'center');
+  text('CLOSE', CLOSE_X, headY, 11, 800, SOFT, 'center');
   text('MAX PF', MAX, headY, 11, 800, SOFT, 'center');
   text('± WK', WK, headY, 11, 800, SOFT, 'center');
 
@@ -150,15 +158,16 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
     g.fillRect(36, y, W - 72, row);
     text(String(t.rank), 60, mid, 15, 800, i === 0 ? RED : SOFT, 'center');
     portrait(faces[i], t.name, 98, mid, face, '#D5DBE8', 1);
-    text(t.name, 128, mid, px, 800, INK, 'left', REC - 128 - 30);
+    text(t.name, 128, mid, px, 800, INK, 'left', REC - 128 - 28);
     text(t.record, REC, mid, 15, 800, INK, 'center');
-    text(t.earned, EARN, mid, 15, 500, SOFT, 'center');
+    text(t.expected.toFixed(1), EXP, mid, 15, 500, SOFT, 'center');
     const bh = Math.min(22, row * 0.45);
     box(barX, mid - bh / 2, full, bh, bh / 2, '#E8ECF4');
     box(barX, mid - bh / 2, Math.max(bh, (full * t.score) / 100), bh, bh / 2, barColor(t.score));
-    text(String(Math.round(t.score)), barX + full + 10, mid, 18, 800, INK);
+    text(mark(t.score), barX + full + 10, mid, 18, 800, INK);
     text(pts(t.pointsFor), PF, mid, 13, 600, INK, 'center');
-    text(pts(t.pointsAgainst), PA, mid, 13, 500, SOFT, 'center');
+    text((t.luck >= 0 ? '+' : '−') + Math.abs(t.luck).toFixed(1), LUCK, mid, 14, 800, t.luck >= 0 ? RED : '#0C6B3C', 'center');
+    text(t.close ?? '—', CLOSE_X, mid, 13, 600, INK, 'center');
     text(pts(t.maxPoints), MAX, mid, 13, 600, INK, 'center');
     text(String(Math.round(t.swing)), WK, mid, 13, 600, INK, 'center');
   });
@@ -169,9 +178,10 @@ export async function drawFraud(canvas: HTMLCanvasElement, rep: FraudReport, lea
   g.beginPath(); g.moveTo(barX + full / 2, y0 + 2); g.lineTo(barX + full / 2, y0 + row * n - 2); g.stroke();
   g.setLineDash([]);
 
-  text('Dashed line = 50, a record exactly earned (and the league average). Higher is more fraud.', W / 2, 1076, 13, 600, INK, 'center');
-  text('All Sleeper data. Record vs. 50% earned record (your score against every team, every week), '
-    + (rep.hasMax ? '30% Max PF, 20% steady scoring (± WK).' : '30% PF, 20% steady scoring (± WK).'),
+  text('Fraud score = how many seasons in 100 this team would have a worse record. Dashed line = 50, exactly earned.', W / 2, 1076, 13, 600, INK, 'center');
+  text((rep.hasMax ? 'Expected wins: 40% all-play, 35% scoring and its swing (± WK), 25% Max PF.'
+    : 'Expected wins: all-play, and scoring with its swing (± WK).')
+    + ` Close = games within ${CLOSE} points. All Sleeper data.`,
     W / 2, 1097, 12, 500, SOFT, 'center');
 
   g.fillStyle = RED;

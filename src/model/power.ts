@@ -33,6 +33,8 @@ export interface WeekScore {
   rosterId: number;
   week: number;
   points: number;
+  /** who played whom: two teams in a week share one. Absent on a bye. */
+  matchup?: number;
 }
 
 export interface AllPlay {

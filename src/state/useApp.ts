@@ -457,7 +457,10 @@ export function useApp() {
         // Sleeper reports 0 for a week it has a row but no result for, which
         // is a score; null means no row, and a team with no row did not play.
         if (r.points == null || !Number.isFinite(r.points)) continue;
-        scores.push({ rosterId: r.roster_id, week: wk, points: r.points });
+        scores.push({
+          rosterId: r.roster_id, week: wk, points: r.points,
+          ...(r.matchup_id != null ? { matchup: r.matchup_id } : {}),
+        });
         /* The same payload carries what every man on the roster scored, in
          * this league's own scoring. A zero is a bye or a week he did not
          * play, and averaging it in would say he is worse than he is. */
